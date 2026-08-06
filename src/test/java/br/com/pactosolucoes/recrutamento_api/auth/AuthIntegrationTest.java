@@ -7,13 +7,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.http.*;
+import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -32,14 +29,19 @@ class AuthIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        restTemplate = new RestTemplate();
-        restTemplate.setErrorHandler(new org.springframework.web.client.DefaultResponseErrorHandler() {
+        restTemplate = criarRestTemplateToleranteAErros();
+        objectMapper = new ObjectMapper();
+    }
+
+    private static RestTemplate criarRestTemplateToleranteAErros() {
+        RestTemplate restTemplate = new RestTemplate();
+        restTemplate.setErrorHandler(new DefaultResponseErrorHandler() {
             @Override
-            public boolean hasError(org.springframework.http.client.ClientHttpResponse response) {
+            public boolean hasError(ClientHttpResponse response) {
                 return false;
             }
         });
-        objectMapper = new ObjectMapper();
+        return restTemplate;
     }
 
     @Test
@@ -55,6 +57,7 @@ class AuthIntegrationTest {
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
         var body = objectMapper.readTree(response.getBody());
         assertThat(body.get("id").asLong()).isPositive();
         assertThat(body.get("email").asText()).isEqualTo("renato@teste.com");
