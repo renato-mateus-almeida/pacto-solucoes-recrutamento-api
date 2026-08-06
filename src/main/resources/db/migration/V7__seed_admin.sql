@@ -4,7 +4,7 @@
 -- ===================================================================
 INSERT INTO users (email, password, name, role, created_at, updated_at)
 VALUES ('admin@pactosolucoes.com',
-        '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+        '$2a$10$ihpuWq8EsMFbFgpSeNMeEOFeJ5z3fIQEUDFv/8KBrO4nlVtQqEyGS',
         'Administrador',
         'ADMIN',
         NOW(), NOW());
