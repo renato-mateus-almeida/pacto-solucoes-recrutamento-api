@@ -79,4 +79,47 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.error").value("Validation failed"))
                 .andExpect(jsonPath("$.fields").isArray());
     }
+
+    @Test
+    @DisplayName("deve autenticar com credenciais corretas retornando 200 e token JWT")
+    void deveAutenticar_comCredenciaisCorretas() throws Exception {
+        // Arrange: registra usuario primeiro
+        var registerRequest = new RegisterRequest("Login Test", "login@teste.com", "senha123");
+        mockMvc.perform(post("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(registerRequest)));
+
+        // Act
+        var loginRequest = new LoginRequest("login@teste.com", "senha123");
+
+        // Assert
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginRequest)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isString())
+                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.name").value("Login Test"))
+                .andExpect(jsonPath("$.role").value("USER"));
+    }
+
+    @Test
+    @DisplayName("deve rejeitar login com senha incorreta retornando 401")
+    void deveRejeitarLogin_comSenhaIncorreta() throws Exception {
+        // Arrange: registra usuario primeiro
+        var registerRequest = new RegisterRequest("Wrong Pass", "wrong@teste.com", "senha123");
+        mockMvc.perform(post("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(registerRequest)));
+
+        // Act
+        var loginRequest = new LoginRequest("wrong@teste.com", "senha_errada");
+
+        // Assert
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loginRequest)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("Invalid credentials"));
+    }
 }
