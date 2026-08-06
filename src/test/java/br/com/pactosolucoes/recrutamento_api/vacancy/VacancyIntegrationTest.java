@@ -13,8 +13,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.*;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.JsonNode;
@@ -44,18 +44,24 @@ class VacancyIntegrationTest {
         adminToken = loginAsAdmin();
     }
 
+    // -------------------------------------------------------------------------
+    // Tests
+    // -------------------------------------------------------------------------
+
     @Test
     @DisplayName("should create vacancy with valid data returning 201")
     void shouldCreateVacancy_withValidData() throws Exception {
-        var request = new VacancyRequest("Backend Developer",
+
+        VacancyRequest request = new VacancyRequest("Backend Developer",
                 "Work with Java and Spring Boot",
                 List.of("Java 8+", "Spring Boot", "PostgreSQL"),
                 VacancyStatus.OPEN);
 
-        ResponseEntity<String> response = post("/api/v1/vacancies", request, adminToken);
+        ResponseEntity<String> response = createVacancy(request, adminToken);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        var body = parseJson(response);
+        assertStatus(response, HttpStatus.CREATED);
+
+        JsonNode body = parseJson(response);
         assertThat(body.get("id").asLong()).isPositive();
         assertThat(body.get("title").asText()).isEqualTo("Backend Developer");
         assertThat(body.get("status").asText()).isEqualTo("OPEN");
@@ -66,24 +72,27 @@ class VacancyIntegrationTest {
     @Test
     @DisplayName("should reject create vacancy without ADMIN role returning 403")
     void shouldRejectCreateVacancy_withoutAdminRole() {
+
         String userToken = loginAsUser();
-        var request = new VacancyRequest("Title", "Desc", List.of(), VacancyStatus.OPEN);
+        VacancyRequest request = new VacancyRequest("Title", "Desc", List.of(), VacancyStatus.OPEN);
 
-        ResponseEntity<String> response = post("/api/v1/vacancies", request, userToken);
+        ResponseEntity<String> response = createVacancy(request, userToken);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertStatus(response, HttpStatus.FORBIDDEN);
     }
 
     @Test
     @DisplayName("should list vacancies with status filter")
     void shouldListVacancies_withStatusFilter() throws Exception {
-        createVacancy("Open Java", VacancyStatus.OPEN, List.of("Java"));
-        createVacancy("Closed Python", VacancyStatus.CLOSED, List.of("Python"));
 
-        ResponseEntity<String> response = get("/api/v1/vacancies?status=OPEN", adminToken);
+        seedVacancy("Open Java", VacancyStatus.OPEN, List.of("Java"));
+        seedVacancy("Closed Python", VacancyStatus.CLOSED, List.of("Python"));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = parseJson(response);
+        ResponseEntity<String> response = listVacancies("?status=OPEN", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
         assertThat(body.size()).isEqualTo(1);
         assertThat(body.get(0).get("title").asText()).isEqualTo("Open Java");
     }
@@ -91,13 +100,15 @@ class VacancyIntegrationTest {
     @Test
     @DisplayName("should list vacancies with requirement filter using partial match")
     void shouldListVacancies_withRequirementFilter() throws Exception {
-        createVacancy("Java Dev", VacancyStatus.OPEN, List.of("Java 17"));
-        createVacancy("Python Dev", VacancyStatus.OPEN, List.of("Python 3"));
 
-        ResponseEntity<String> response = get("/api/v1/vacancies?requirement=Java", adminToken);
+        seedVacancy("Java Dev", VacancyStatus.OPEN, List.of("Java 17"));
+        seedVacancy("Python Dev", VacancyStatus.OPEN, List.of("Python 3"));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = parseJson(response);
+        ResponseEntity<String> response = listVacancies("?requirement=Java", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
         assertThat(body.size()).isEqualTo(1);
         assertThat(body.get(0).get("title").asText()).isEqualTo("Java Dev");
     }
@@ -105,12 +116,14 @@ class VacancyIntegrationTest {
     @Test
     @DisplayName("should get vacancy by id with requirements")
     void shouldGetVacancyById_withRequirements() throws Exception {
-        Long id = createVacancy("Detailed", VacancyStatus.OPEN, List.of("Skill A", "Skill B"));
 
-        ResponseEntity<String> response = get("/api/v1/vacancies/" + id, adminToken);
+        Long id = seedVacancy("Detailed", VacancyStatus.OPEN, List.of("Skill A", "Skill B"));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = parseJson(response);
+        ResponseEntity<String> response = getVacancy(id, adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
         assertThat(body.get("id").asLong()).isEqualTo(id);
         assertThat(body.get("requirements").size()).isEqualTo(2);
     }
@@ -118,13 +131,15 @@ class VacancyIntegrationTest {
     @Test
     @DisplayName("should update vacancy as admin")
     void shouldUpdateVacancy_asAdmin() throws Exception {
-        Long id = createVacancy("Old Title", VacancyStatus.DRAFT, List.of("Old"));
 
-        var update = new VacancyRequest("New Title", "Updated desc", List.of("New Skill"), VacancyStatus.OPEN);
-        ResponseEntity<String> response = put("/api/v1/vacancies/" + id, update, adminToken);
+        Long id = seedVacancy("Old Title", VacancyStatus.DRAFT, List.of("Old"));
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = parseJson(response);
+        VacancyRequest update = new VacancyRequest("New Title", "Updated desc", List.of("New Skill"), VacancyStatus.OPEN);
+        ResponseEntity<String> response = updateVacancy(id, update, adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
         assertThat(body.get("title").asText()).isEqualTo("New Title");
         assertThat(body.get("status").asText()).isEqualTo("OPEN");
         assertThat(body.get("requirements").get(0).get("description").asText()).isEqualTo("New Skill");
@@ -133,35 +148,35 @@ class VacancyIntegrationTest {
     @Test
     @DisplayName("should delete vacancy as admin returning 204")
     void shouldDeleteVacancy_asAdmin() {
-        Long id = createVacancy("To Delete", VacancyStatus.OPEN, List.of());
 
-        ResponseEntity<String> response = delete("/api/v1/vacancies/" + id, adminToken);
+        Long id = seedVacancy("To Delete", VacancyStatus.OPEN, List.of());
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        ResponseEntity<String> response = deleteVacancy(id, adminToken);
+
+        assertStatus(response, HttpStatus.NO_CONTENT);
     }
 
     @Test
     @DisplayName("should return 404 when vacancy not found")
     void shouldReturn404_whenVacancyNotFound() {
-        ResponseEntity<String> response = get("/api/v1/vacancies/99999", adminToken);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        ResponseEntity<String> response = getVacancy(99999L, adminToken);
+
+        assertStatus(response, HttpStatus.NOT_FOUND);
     }
 
     @Test
     @DisplayName("should update vacancy status via PATCH as admin")
     void shouldUpdateVacancyStatus_asAdmin() throws Exception {
-        // Arrange
-        Long id = createVacancy("Backend Developer", VacancyStatus.DRAFT, List.of("Java 17"));
-        var statusUpdate = new VacancyStatusRequest(VacancyStatus.CLOSED);
 
-        // Act
-        ResponseEntity<String> response = patch(
-                "/api/v1/vacancies/" + id + "/status", statusUpdate, adminToken);
+        Long id = seedVacancy("Backend Developer", VacancyStatus.DRAFT, List.of("Java 17"));
+        VacancyStatusRequest statusUpdate = new VacancyStatusRequest(VacancyStatus.CLOSED);
 
-        // Assert
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = parseJson(response);
+        ResponseEntity<String> response = updateVacancyStatus(id, statusUpdate, adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
         assertThat(body.get("status").asText()).isEqualTo("CLOSED");
         assertThat(body.get("title").asText()).isEqualTo("Backend Developer");
         assertThat(body.get("requirements").size()).isEqualTo(1);
@@ -170,88 +185,116 @@ class VacancyIntegrationTest {
     @Test
     @DisplayName("should reject status update without ADMIN role returning 403")
     void shouldRejectStatusUpdate_withoutAdminRole() {
-        // Arrange
-        Long id = createVacancy("Some Vacancy", VacancyStatus.OPEN, List.of());
+
+        Long id = seedVacancy("Some Vacancy", VacancyStatus.OPEN, List.of());
         String userToken = loginAsUser();
-        var statusUpdate = new VacancyStatusRequest(VacancyStatus.CLOSED);
+        VacancyStatusRequest statusUpdate = new VacancyStatusRequest(VacancyStatus.CLOSED);
 
-        // Act
-        ResponseEntity<String> response = patch(
-                "/api/v1/vacancies/" + id + "/status", statusUpdate, userToken);
+        ResponseEntity<String> response = updateVacancyStatus(id, statusUpdate, userToken);
 
-        // Assert
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertStatus(response, HttpStatus.FORBIDDEN);
     }
 
     // -------------------------------------------------------------------------
-    // Helpers
+    // Domain helpers
     // -------------------------------------------------------------------------
 
-    private Long createVacancy(String title, VacancyStatus status, List<String> requirements) {
-        var request = new VacancyRequest(title, "Description for " + title, requirements, status);
-        ResponseEntity<String> response = post("/api/v1/vacancies", request, adminToken);
-        return parseJsonSilent(response).get("id").asLong();
+    private ResponseEntity<String> createVacancy(VacancyRequest request, String token) {
+        return post("/api/v1/vacancies", request, token);
     }
 
-    private String loginAsUser() {
-        var registerRequest = new RegisterRequest("Regular User", "user@test.com", "password123");
-        restTemplate.postForEntity(url("/api/v1/auth/register"),
-                new HttpEntity<>(registerRequest, jsonHeaders()), String.class);
-        var loginRequest = new LoginRequest("user@test.com", "password123");
-        ResponseEntity<TokenResponse> response = restTemplate.postForEntity(
-                url("/api/v1/auth/login"),
-                new HttpEntity<>(loginRequest, jsonHeaders()),
-                TokenResponse.class);
-        return response.getBody().token();
+    private ResponseEntity<String> listVacancies(String query, String token) {
+        return get("/api/v1/vacancies" + query, token);
     }
 
-    private ResponseEntity<String> post(String path, Object body, String token) {
-        return exchange(HttpMethod.POST, path, body, token);
+    private ResponseEntity<String> getVacancy(Long id, String token) {
+        return get("/api/v1/vacancies/" + id, token);
     }
 
-    private ResponseEntity<String> get(String path, String token) {
-        return exchange(HttpMethod.GET, path, null, token);
+    private ResponseEntity<String> updateVacancy(Long id, VacancyRequest request, String token) {
+        return put("/api/v1/vacancies/" + id, request, token);
     }
 
-    private ResponseEntity<String> put(String path, Object body, String token) {
-        return exchange(HttpMethod.PUT, path, body, token);
+    private ResponseEntity<String> deleteVacancy(Long id, String token) {
+        return delete("/api/v1/vacancies/" + id, token);
     }
 
-    private ResponseEntity<String> delete(String path, String token) {
-        return exchange(HttpMethod.DELETE, path, null, token);
+    private ResponseEntity<String> updateVacancyStatus(Long id, VacancyStatusRequest request, String token) {
+        return patch("/api/v1/vacancies/" + id + "/status", request, token);
     }
 
-    private ResponseEntity<String> patch(String path, Object body, String token) {
-        return exchange(HttpMethod.PATCH, path, body, token);
-    }
-
-    private ResponseEntity<String> exchange(HttpMethod method, String path, Object body, String token) {
-        HttpHeaders headers = jsonHeaders();
-        if (token != null) {
-            headers.setBearerAuth(token);
+    private Long seedVacancy(String title, VacancyStatus status, List<String> requirements) {
+        VacancyRequest request = new VacancyRequest(title, "Description for " + title, requirements, status);
+        ResponseEntity<String> response = createVacancy(request, adminToken);
+        try {
+            return objectMapper.readTree(response.getBody()).get("id").asLong();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to parse vacancy ID", e);
         }
-        return restTemplate.exchange(url(path), method, new HttpEntity<>(body, headers), String.class);
     }
 
     private String loginAsAdmin() {
-        var loginRequest = new LoginRequest("admin@pactosolucoes.com", "admin123");
+        LoginRequest loginRequest = new LoginRequest("admin@pactosolucoes.com", "admin123");
         ResponseEntity<TokenResponse> response = restTemplate.postForEntity(
                 url("/api/v1/auth/login"),
                 new HttpEntity<>(loginRequest, jsonHeaders()),
                 TokenResponse.class);
         return response.getBody().token();
+    }
+
+    private String loginAsUser() {
+        RegisterRequest registerRequest = new RegisterRequest("Regular User", "user@test.com", "password123");
+        restTemplate.postForEntity(url("/api/v1/auth/register"),
+                new HttpEntity<>(registerRequest, jsonHeaders()), String.class);
+
+        LoginRequest loginRequest = new LoginRequest("user@test.com", "password123");
+        ResponseEntity<TokenResponse> response = restTemplate.postForEntity(
+                url("/api/v1/auth/login"),
+                new HttpEntity<>(loginRequest, jsonHeaders()),
+                TokenResponse.class);
+        return response.getBody().token();
+    }
+
+    // -------------------------------------------------------------------------
+    // Infrastructure helpers
+    // -------------------------------------------------------------------------
+
+    private ResponseEntity<String> post(String path, Object body, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private ResponseEntity<String> get(String path, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.GET, new HttpEntity<>(headers), String.class);
+    }
+
+    private ResponseEntity<String> put(String path, Object body, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.PUT, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private ResponseEntity<String> delete(String path, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.DELETE, new HttpEntity<>(headers), String.class);
+    }
+
+    private ResponseEntity<String> patch(String path, Object body, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.PATCH, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private void assertStatus(ResponseEntity<String> response, HttpStatus expected) {
+        assertThat(response.getStatusCode()).isEqualTo(expected);
     }
 
     private JsonNode parseJson(ResponseEntity<String> response) throws Exception {
         return objectMapper.readTree(response.getBody());
-    }
-
-    private JsonNode parseJsonSilent(ResponseEntity<String> response) {
-        try {
-            return objectMapper.readTree(response.getBody());
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
     }
 
     private static RestTemplate createErrorTolerantRestTemplate() {
