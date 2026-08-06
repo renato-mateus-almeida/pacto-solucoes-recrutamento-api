@@ -44,4 +44,39 @@ class AuthIntegrationTest {
                 .andExpect(jsonPath("$.name").value("Renato Mateus"))
                 .andExpect(jsonPath("$.role").value("USER"));
     }
+
+    @Test
+    @DisplayName("deve rejeitar registro com email duplicado retornando 409")
+    void deveRejeitarRegistro_comEmailDuplicado() throws Exception {
+        // Arrange: primeiro registro
+        var request = new RegisterRequest("Renato Mateus", "dup@teste.com", "senha123");
+        mockMvc.perform(post("/api/v1/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)));
+
+        // Act: segundo registro com mesmo email
+        var duplicate = new RegisterRequest("Outro Nome", "dup@teste.com", "outra123");
+
+        // Assert
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(duplicate)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("Email already registered"));
+    }
+
+    @Test
+    @DisplayName("deve rejeitar registro com campos em branco retornando 400")
+    void deveRejeitarRegistro_comCamposInvalidos() throws Exception {
+        // Arrange
+        var request = new RegisterRequest("", "invalido", "");
+
+        // Act & Assert
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("Validation failed"))
+                .andExpect(jsonPath("$.fields").isArray());
+    }
 }
