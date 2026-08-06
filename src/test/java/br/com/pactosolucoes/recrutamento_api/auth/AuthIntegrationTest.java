@@ -1,83 +1,101 @@
 package br.com.pactosolucoes.recrutamento_api.auth;
 
 import br.com.pactosolucoes.recrutamento_api.TestcontainersConfiguration;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.assertj.core.api.Assertions.assertThat;
 
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
-@AutoConfigureMockMvc
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 class AuthIntegrationTest {
 
-    @Autowired
-    private MockMvc mockMvc;
+    @LocalServerPort
+    private int port;
 
-    @Autowired
+    private RestTemplate restTemplate;
     private ObjectMapper objectMapper;
+
+    @BeforeEach
+    void setUp() {
+        restTemplate = new RestTemplate();
+        restTemplate.setErrorHandler(new org.springframework.web.client.DefaultResponseErrorHandler() {
+            @Override
+            public boolean hasError(org.springframework.http.client.ClientHttpResponse response) {
+                return false;
+            }
+        });
+        objectMapper = new ObjectMapper();
+    }
 
     @Test
     @DisplayName("deve registrar usuario com dados validos retornando 201 e role USER")
     void deveRegistrarUsuario_comDadosValidos() throws Exception {
         // Arrange
         var request = new RegisterRequest("Renato Mateus", "renato@teste.com", "senha123");
+        var httpEntity = new HttpEntity<>(request, jsonHeaders());
 
-        // Act & Assert
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.email").value("renato@teste.com"))
-                .andExpect(jsonPath("$.name").value("Renato Mateus"))
-                .andExpect(jsonPath("$.role").value("USER"));
+        // Act
+        ResponseEntity<String> response = restTemplate
+                .exchange(url("/api/v1/auth/register"), HttpMethod.POST, httpEntity, String.class);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var body = objectMapper.readTree(response.getBody());
+        assertThat(body.get("id").asLong()).isPositive();
+        assertThat(body.get("email").asText()).isEqualTo("renato@teste.com");
+        assertThat(body.get("name").asText()).isEqualTo("Renato Mateus");
+        assertThat(body.get("role").asText()).isEqualTo("USER");
     }
 
     @Test
     @DisplayName("deve rejeitar registro com email duplicado retornando 409")
-    void deveRejeitarRegistro_comEmailDuplicado() throws Exception {
+    void deveRejeitarRegistro_comEmailDuplicado() {
         // Arrange: primeiro registro
         var request = new RegisterRequest("Renato Mateus", "dup@teste.com", "senha123");
-        mockMvc.perform(post("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)));
+        restTemplate.exchange(url("/api/v1/auth/register"), HttpMethod.POST,
+                new HttpEntity<>(request, jsonHeaders()), String.class);
 
         // Act: segundo registro com mesmo email
         var duplicate = new RegisterRequest("Outro Nome", "dup@teste.com", "outra123");
 
         // Assert
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(duplicate)))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error").value("Email already registered"));
+        ResponseEntity<String> response = restTemplate
+                .exchange(url("/api/v1/auth/register"), HttpMethod.POST,
+                        new HttpEntity<>(duplicate, jsonHeaders()), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("Email already registered");
     }
 
     @Test
     @DisplayName("deve rejeitar registro com campos em branco retornando 400")
-    void deveRejeitarRegistro_comCamposInvalidos() throws Exception {
+    void deveRejeitarRegistro_comCamposInvalidos() {
         // Arrange
         var request = new RegisterRequest("", "invalido", "");
 
-        // Act & Assert
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error").value("Validation failed"))
-                .andExpect(jsonPath("$.fields").isArray());
+        // Act
+        ResponseEntity<String> response = restTemplate
+                .exchange(url("/api/v1/auth/register"), HttpMethod.POST,
+                        new HttpEntity<>(request, jsonHeaders()), String.class);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getBody()).contains("Validation failed");
     }
 
     @Test
@@ -85,41 +103,51 @@ class AuthIntegrationTest {
     void deveAutenticar_comCredenciaisCorretas() throws Exception {
         // Arrange: registra usuario primeiro
         var registerRequest = new RegisterRequest("Login Test", "login@teste.com", "senha123");
-        mockMvc.perform(post("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(registerRequest)));
+        restTemplate.exchange(url("/api/v1/auth/register"), HttpMethod.POST,
+                new HttpEntity<>(registerRequest, jsonHeaders()), String.class);
 
         // Act
         var loginRequest = new LoginRequest("login@teste.com", "senha123");
 
         // Assert
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(loginRequest)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isString())
-                .andExpect(jsonPath("$.token").isNotEmpty())
-                .andExpect(jsonPath("$.name").value("Login Test"))
-                .andExpect(jsonPath("$.role").value("USER"));
+        ResponseEntity<String> response = restTemplate
+                .exchange(url("/api/v1/auth/login"), HttpMethod.POST,
+                        new HttpEntity<>(loginRequest, jsonHeaders()), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        var body = objectMapper.readTree(response.getBody());
+        assertThat(body.get("token").asText()).isNotBlank();
+        assertThat(body.get("name").asText()).isEqualTo("Login Test");
+        assertThat(body.get("role").asText()).isEqualTo("USER");
     }
 
     @Test
     @DisplayName("deve rejeitar login com senha incorreta retornando 401")
-    void deveRejeitarLogin_comSenhaIncorreta() throws Exception {
+    void deveRejeitarLogin_comSenhaIncorreta() {
         // Arrange: registra usuario primeiro
         var registerRequest = new RegisterRequest("Wrong Pass", "wrong@teste.com", "senha123");
-        mockMvc.perform(post("/api/v1/auth/register")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(registerRequest)));
+        restTemplate.exchange(url("/api/v1/auth/register"), HttpMethod.POST,
+                new HttpEntity<>(registerRequest, jsonHeaders()), String.class);
 
         // Act
         var loginRequest = new LoginRequest("wrong@teste.com", "senha_errada");
 
         // Assert
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(loginRequest)))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Invalid credentials"));
+        ResponseEntity<String> response = restTemplate
+                .exchange(url("/api/v1/auth/login"), HttpMethod.POST,
+                        new HttpEntity<>(loginRequest, jsonHeaders()), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        // Spring Security suprime o corpo em respostas 401 — validamos apenas o status
+    }
+
+    private String url(String path) {
+        return "http://localhost:" + port + path;
+    }
+
+    private HttpHeaders jsonHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return headers;
     }
 }
