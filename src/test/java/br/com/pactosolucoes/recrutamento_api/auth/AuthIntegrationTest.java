@@ -30,19 +30,19 @@ class AuthIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        restTemplate = criarRestTemplateToleranteAErros();
+        restTemplate = createErrorTolerantRestTemplate();
         objectMapper = new ObjectMapper();
     }
 
     // -------------------------------------------------------------------------
-    // Testes
+    // Tests
     // -------------------------------------------------------------------------
 
     @Test
-    @DisplayName("deve registrar usuario com dados validos retornando 201 e role USER")
-    void deveRegistrarUsuario_comDadosValidos() throws Exception {
+    @DisplayName("should register user with valid data returning 201 and USER role")
+    void shouldRegisterUser_withValidData() throws Exception {
 
-        ResponseEntity<String> response = registrarUsuario(new RegisterRequest("Renato Mateus", "renato@teste.com", "senha123"));
+        ResponseEntity<String> response = registerUser(new RegisterRequest("Renato Mateus", "renato@teste.com", "senha123"));
         assertStatus(response, HttpStatus.CREATED);
 
         var body = parseJson(response);
@@ -53,31 +53,31 @@ class AuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar registro com email duplicado retornando 409")
-    void deveRejeitarRegistro_comEmailDuplicado() {
+    @DisplayName("should reject registration with duplicate email returning 409")
+    void shouldRejectRegistration_withDuplicateEmail() {
 
-        registrarUsuario(new RegisterRequest("Test User", "dup@teste.com", "senha123"));
-        ResponseEntity<String> response = registrarUsuario(new RegisterRequest("Test User", "dup@teste.com", "senha123"));
+        registerUser(new RegisterRequest("Test User", "dup@teste.com", "senha123"));
+        ResponseEntity<String> response = registerUser(new RegisterRequest("Test User", "dup@teste.com", "senha123"));
 
         assertStatus(response, HttpStatus.CONFLICT);
         assertThat(response.getBody()).contains("Email already registered");
     }
 
     @Test
-    @DisplayName("deve rejeitar registro com campos em branco retornando 400")
-    void deveRejeitarRegistro_comCamposInvalidos() {
-        ResponseEntity<String> response = registrarUsuario(new RegisterRequest("", "invalido", ""));
+    @DisplayName("should reject registration with blank fields returning 400")
+    void shouldRejectRegistration_withBlankFields() {
+        ResponseEntity<String> response = registerUser(new RegisterRequest("", "invalid", ""));
 
         assertStatus(response, HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).contains("Validation failed");
     }
 
     @Test
-    @DisplayName("deve autenticar com credenciais corretas retornando 200 e token JWT")
-    void deveAutenticar_comCredenciaisCorretas() throws Exception {
-        registrarUsuario(new RegisterRequest("Test User", "login@teste.com", "senha123"));
+    @DisplayName("should authenticate with correct credentials returning 200 and JWT token")
+    void shouldAuthenticate_withCorrectCredentials() throws Exception {
+        registerUser(new RegisterRequest("Test User", "login@teste.com", "senha123"));
 
-        ResponseEntity<String> response = logarUsuario(new LoginRequest("login@teste.com", "senha123"));
+        ResponseEntity<String> response = loginUser(new LoginRequest("login@teste.com", "senha123"));
 
         assertStatus(response, HttpStatus.OK);
         var body = parseJson(response);
@@ -87,13 +87,13 @@ class AuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar login com senha incorreta retornando 401")
-    void deveRejeitarLogin_comSenhaIncorreta() {
+    @DisplayName("should reject login with wrong password returning 401")
+    void shouldRejectLogin_withWrongPassword() {
 
-        ResponseEntity<String> registerResponse = registrarUsuario(new RegisterRequest("Test User", "wrong@teste.com", "senha123"));
+        ResponseEntity<String> registerResponse = registerUser(new RegisterRequest("Test User", "wrong@teste.com", "senha123"));
         assertStatus(registerResponse, HttpStatus.CREATED);
 
-        ResponseEntity<String> loginResponse = logarUsuario(new LoginRequest("wrong@teste.com", "senha_errada"));
+        ResponseEntity<String> loginResponse = loginUser(new LoginRequest("wrong@teste.com", "wrong_password"));
 
         assertStatus(loginResponse, HttpStatus.UNAUTHORIZED);
     }
@@ -107,11 +107,11 @@ class AuthIntegrationTest {
                 url(path), HttpMethod.POST, new HttpEntity<>(body, jsonHeaders()), String.class);
     }
 
-    private ResponseEntity<String> registrarUsuario(RegisterRequest userRequest) {
+    private ResponseEntity<String> registerUser(RegisterRequest userRequest) {
         return post("/api/v1/auth/register", userRequest);
     }
 
-    private ResponseEntity<String> logarUsuario(LoginRequest loginRequest) {
+    private ResponseEntity<String> loginUser(LoginRequest loginRequest) {
         return post("/api/v1/auth/login", loginRequest);
     }
 
@@ -123,7 +123,7 @@ class AuthIntegrationTest {
         return objectMapper.readTree(response.getBody());
     }
 
-    private static RestTemplate criarRestTemplateToleranteAErros() {
+    private static RestTemplate createErrorTolerantRestTemplate() {
         RestTemplate restTemplate = new RestTemplate();
         restTemplate.setErrorHandler(new DefaultResponseErrorHandler() {
             @Override
