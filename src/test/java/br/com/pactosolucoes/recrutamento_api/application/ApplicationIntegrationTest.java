@@ -62,12 +62,12 @@ class ApplicationIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
-    // Bloco A — POST /applications
+    // Block A — POST /applications
     // -------------------------------------------------------------------------
 
     @Test
-    @DisplayName("deve criar candidatura com dados validos retornando 201")
-    void deveCriarCandidatura_comDadosValidos() throws Exception {
+    @DisplayName("should create application with valid data returning 201")
+    void shouldCreateApplication_withValidData() throws Exception {
         // Arrange
         Long vacancyId = seedVacancy("Backend Developer", VacancyStatus.OPEN);
         String userToken = loginAsUser();
@@ -89,17 +89,17 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar candidatura duplicada retornando 409")
-    void deveRejeitarCandidaturaDuplicada() {
+    @DisplayName("should reject duplicate application returning 409")
+    void shouldRejectDuplicateApplication() {
         // Arrange
         Long vacancyId = seedVacancy("Java Dev", VacancyStatus.OPEN);
         String userToken = loginAsUser();
         ApplicationRequest request = new ApplicationRequest(vacancyId);
 
-        // Act: primeira candidatura (deve passar)
+        // Act: first application (should pass)
         apply(request, userToken);
 
-        // Act: segunda candidatura (deve falhar)
+        // Act: second application (should fail)
         ResponseEntity<String> response = apply(request, userToken);
 
         // Assert
@@ -108,8 +108,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar candidatura para vaga nao aberta retornando 422")
-    void deveRejeitarCandidaturaVagaNaoAberta() {
+    @DisplayName("should reject application when vacancy is not open returning 422")
+    void shouldRejectApplication_whenVacancyNotOpen() {
         // Arrange
         Long vacancyId = seedVacancy("Closed Position", VacancyStatus.CLOSED);
         String userToken = loginAsUser();
@@ -124,8 +124,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar candidatura para vaga inexistente retornando 404")
-    void deveRejeitarCandidaturaVagaInexistente() {
+    @DisplayName("should reject application when vacancy not found returning 404")
+    void shouldRejectApplication_whenVacancyNotFound() {
         // Arrange
         String userToken = loginAsUser();
         ApplicationRequest request = new ApplicationRequest(99999L);
@@ -138,8 +138,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar candidatura de admin retornando 403")
-    void deveRejeitarCandidaturaAdmin() {
+    @DisplayName("should reject application when user is admin returning 403")
+    void shouldRejectApplication_whenAdmin() {
         // Arrange
         Long vacancyId = seedVacancy("Admin Test", VacancyStatus.OPEN);
         ApplicationRequest request = new ApplicationRequest(vacancyId);
@@ -152,8 +152,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar candidatura sem autenticacao retornando 401")
-    void deveRejeitarCandidaturaSemAutenticacao() {
+    @DisplayName("should reject application without authentication returning 401")
+    void shouldRejectApplication_withoutAuthentication() {
         // Arrange
         Long vacancyId = seedVacancy("No Auth Test", VacancyStatus.OPEN);
         ApplicationRequest request = new ApplicationRequest(vacancyId);
@@ -170,8 +170,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar candidatura com vacancyId nulo retornando 400")
-    void deveRejeitarCandidaturaComVacancyIdNulo() {
+    @DisplayName("should reject application with null vacancyId returning 400")
+    void shouldRejectApplication_withNullVacancyId() {
         // Arrange
         String userToken = loginAsUser();
         ApplicationRequest request = new ApplicationRequest(null);
@@ -184,15 +184,15 @@ class ApplicationIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
-    // Bloco B — GET /applications/me
+    // Block B — GET /applications/me
     // -------------------------------------------------------------------------
 
     @Test
-    @DisplayName("deve listar minhas candidaturas com candidaturas existentes")
-    void deveListarMinhasCandidaturas_comCandidaturas() throws Exception {
+    @DisplayName("should list my applications when user has applications")
+    void shouldListMyApplications_withApplications() throws Exception {
         // Arrange
-        Long v1 = seedVacancy("Vaga A", VacancyStatus.OPEN);
-        Long v2 = seedVacancy("Vaga B", VacancyStatus.OPEN);
+        Long v1 = seedVacancy("Vacancy A", VacancyStatus.OPEN);
+        Long v2 = seedVacancy("Vacancy B", VacancyStatus.OPEN);
         String userToken = loginAsUser();
 
         apply(new ApplicationRequest(v1), userToken);
@@ -205,13 +205,13 @@ class ApplicationIntegrationTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode body = parseJson(response);
         assertThat(body.size()).isEqualTo(2);
-        assertThat(body.get(0).get("vacancy").get("title").asText()).isEqualTo("Vaga B");
-        assertThat(body.get(1).get("vacancy").get("title").asText()).isEqualTo("Vaga A");
+        assertThat(body.get(0).get("vacancy").get("title").asText()).isEqualTo("Vacancy B");
+        assertThat(body.get(1).get("vacancy").get("title").asText()).isEqualTo("Vacancy A");
     }
 
     @Test
-    @DisplayName("deve listar minhas candidaturas vazia quando sem candidaturas")
-    void deveListarMinhasCandidaturas_semCandidaturas() throws Exception {
+    @DisplayName("should list my applications empty when user has no applications")
+    void shouldListMyApplications_withoutApplications() throws Exception {
         // Arrange
         String userToken = loginAsUser();
 
@@ -225,9 +225,9 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar listagem de candidaturas para admin retornando 403")
-    void deveRejeitarListagemSemRoleUser() {
-        // Arrange: admin tenta acessar /me
+    @DisplayName("should reject list my applications when user is admin returning 403")
+    void shouldRejectListMyApplications_whenAdmin() {
+        // Arrange: admin tries to access /me
 
         // Act
         ResponseEntity<String> response = get("/api/v1/applications/me", adminToken);
@@ -237,12 +237,12 @@ class ApplicationIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
-    // Bloco C — PATCH /applications/{id}/status
+    // Block C — PATCH /applications/{id}/status
     // -------------------------------------------------------------------------
 
     @Test
-    @DisplayName("deve alterar status de PENDING para IN_REVIEW como admin")
-    void deveAlterarStatus_PendingParaInReview() throws Exception {
+    @DisplayName("should update status from PENDING to IN_REVIEW as admin")
+    void shouldUpdateStatus_fromPendingToInReview() throws Exception {
         // Arrange
         Long applicationId = seedApplication();
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
@@ -257,8 +257,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve alterar status de IN_REVIEW para APPROVED como admin")
-    void deveAlterarStatus_InReviewParaApproved() throws Exception {
+    @DisplayName("should update status from IN_REVIEW to APPROVED as admin")
+    void shouldUpdateStatus_fromInReviewToApproved() throws Exception {
         // Arrange
         Long applicationId = seedApplication();
         updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
@@ -275,8 +275,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve alterar status de IN_REVIEW para REJECTED como admin")
-    void deveAlterarStatus_InReviewParaRejected() throws Exception {
+    @DisplayName("should update status from IN_REVIEW to REJECTED as admin")
+    void shouldUpdateStatus_fromInReviewToRejected() throws Exception {
         // Arrange
         Long applicationId = seedApplication();
         updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
@@ -293,8 +293,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar transicao invalida PENDING para APPROVED retornando 422")
-    void deveRejeitarTransicaoInvalida_PendingParaApproved() {
+    @DisplayName("should reject invalid transition from PENDING to APPROVED returning 422")
+    void shouldRejectInvalidTransition_fromPendingToApproved() {
         // Arrange
         Long applicationId = seedApplication();
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.APPROVED);
@@ -308,8 +308,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar transicao invalida em status terminal retornando 422")
-    void deveRejeitarTransicaoInvalida_StatusTerminal() {
+    @DisplayName("should reject invalid transition when status is terminal returning 422")
+    void shouldRejectInvalidTransition_whenTerminalStatus() {
         // Arrange
         Long applicationId = seedApplication();
         updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
@@ -326,8 +326,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve rejeitar alteracao de status por usuario sem permissao retornando 403")
-    void deveRejeitarAlteracaoStatus_UsuarioSemPermissao() {
+    @DisplayName("should reject status update without admin role returning 403")
+    void shouldRejectStatusUpdate_withoutAdminRole() {
         // Arrange
         Long applicationId = seedApplication();
         String userToken = loginAsUser();
@@ -341,8 +341,8 @@ class ApplicationIntegrationTest {
     }
 
     @Test
-    @DisplayName("deve retornar 404 para candidatura inexistente")
-    void deveRejeitarAlteracaoStatus_CandidaturaInexistente() {
+    @DisplayName("should return 404 when application not found")
+    void shouldRejectStatusUpdate_whenApplicationNotFound() {
         // Arrange
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
 
