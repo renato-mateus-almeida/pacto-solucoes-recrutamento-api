@@ -1,0 +1,459 @@
+package br.com.pactosolucoes.recrutamento_api.application;
+
+import br.com.pactosolucoes.recrutamento_api.TestcontainersConfiguration;
+import br.com.pactosolucoes.recrutamento_api.auth.LoginRequest;
+import br.com.pactosolucoes.recrutamento_api.auth.RegisterRequest;
+import br.com.pactosolucoes.recrutamento_api.auth.TokenResponse;
+import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyRepository;
+import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyRequest;
+import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyStatus;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.client.DefaultResponseErrorHandler;
+import org.springframework.web.client.RestTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@ActiveProfiles("test")
+class ApplicationIntegrationTest {
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private ApplicationRepository applicationRepository;
+
+    @Autowired
+    private VacancyRepository vacancyRepository;
+
+    private RestTemplate restTemplate;
+    private ObjectMapper objectMapper;
+    private String adminToken;
+
+    @BeforeEach
+    void setUp() {
+        restTemplate = createErrorTolerantRestTemplate();
+        objectMapper = new ObjectMapper();
+
+        applicationRepository.deleteAll();
+        vacancyRepository.deleteAll();
+
+        adminToken = loginAsAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Bloco A — POST /applications
+    // -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("deve criar candidatura com dados validos retornando 201")
+    void deveCriarCandidatura_comDadosValidos() throws Exception {
+        // Arrange
+        Long vacancyId = seedVacancy("Backend Developer", VacancyStatus.OPEN);
+        String userToken = loginAsUser();
+        ApplicationRequest request = new ApplicationRequest(vacancyId);
+
+        // Act
+        ResponseEntity<String> response = apply(request, userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.get("id").asLong()).isPositive();
+        assertThat(body.get("status").asText()).isEqualTo("PENDING");
+        assertThat(body.get("vacancy").get("id").asLong()).isEqualTo(vacancyId);
+        assertThat(body.get("vacancy").get("title").asText()).isEqualTo("Backend Developer");
+        assertThat(body.get("candidate").get("name").asText()).isEqualTo("Regular User");
+        assertThat(body.get("appliedAt").asText()).isNotBlank();
+    }
+
+    @Test
+    @DisplayName("deve rejeitar candidatura duplicada retornando 409")
+    void deveRejeitarCandidaturaDuplicada() {
+        // Arrange
+        Long vacancyId = seedVacancy("Java Dev", VacancyStatus.OPEN);
+        String userToken = loginAsUser();
+        ApplicationRequest request = new ApplicationRequest(vacancyId);
+
+        // Act: primeira candidatura (deve passar)
+        apply(request, userToken);
+
+        // Act: segunda candidatura (deve falhar)
+        ResponseEntity<String> response = apply(request, userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("Already applied");
+    }
+
+    @Test
+    @DisplayName("deve rejeitar candidatura para vaga nao aberta retornando 422")
+    void deveRejeitarCandidaturaVagaNaoAberta() {
+        // Arrange
+        Long vacancyId = seedVacancy("Closed Position", VacancyStatus.CLOSED);
+        String userToken = loginAsUser();
+        ApplicationRequest request = new ApplicationRequest(vacancyId);
+
+        // Act
+        ResponseEntity<String> response = apply(request, userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(response.getBody()).contains("Vacancy is not open");
+    }
+
+    @Test
+    @DisplayName("deve rejeitar candidatura para vaga inexistente retornando 404")
+    void deveRejeitarCandidaturaVagaInexistente() {
+        // Arrange
+        String userToken = loginAsUser();
+        ApplicationRequest request = new ApplicationRequest(99999L);
+
+        // Act
+        ResponseEntity<String> response = apply(request, userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("deve rejeitar candidatura de admin retornando 403")
+    void deveRejeitarCandidaturaAdmin() {
+        // Arrange
+        Long vacancyId = seedVacancy("Admin Test", VacancyStatus.OPEN);
+        ApplicationRequest request = new ApplicationRequest(vacancyId);
+
+        // Act
+        ResponseEntity<String> response = apply(request, adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("deve rejeitar candidatura sem autenticacao retornando 401")
+    void deveRejeitarCandidaturaSemAutenticacao() {
+        // Arrange
+        Long vacancyId = seedVacancy("No Auth Test", VacancyStatus.OPEN);
+        ApplicationRequest request = new ApplicationRequest(vacancyId);
+
+        // Act
+        ResponseEntity<String> response = restTemplate.exchange(
+                url("/api/v1/applications"),
+                HttpMethod.POST,
+                new HttpEntity<>(request, jsonHeaders()),
+                String.class);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("deve rejeitar candidatura com vacancyId nulo retornando 400")
+    void deveRejeitarCandidaturaComVacancyIdNulo() {
+        // Arrange
+        String userToken = loginAsUser();
+        ApplicationRequest request = new ApplicationRequest(null);
+
+        // Act
+        ResponseEntity<String> response = apply(request, userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    // -------------------------------------------------------------------------
+    // Bloco B — GET /applications/me
+    // -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("deve listar minhas candidaturas com candidaturas existentes")
+    void deveListarMinhasCandidaturas_comCandidaturas() throws Exception {
+        // Arrange
+        Long v1 = seedVacancy("Vaga A", VacancyStatus.OPEN);
+        Long v2 = seedVacancy("Vaga B", VacancyStatus.OPEN);
+        String userToken = loginAsUser();
+
+        apply(new ApplicationRequest(v1), userToken);
+        apply(new ApplicationRequest(v2), userToken);
+
+        // Act
+        ResponseEntity<String> response = get("/api/v1/applications/me", userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(2);
+        assertThat(body.get(0).get("vacancy").get("title").asText()).isEqualTo("Vaga B");
+        assertThat(body.get(1).get("vacancy").get("title").asText()).isEqualTo("Vaga A");
+    }
+
+    @Test
+    @DisplayName("deve listar minhas candidaturas vazia quando sem candidaturas")
+    void deveListarMinhasCandidaturas_semCandidaturas() throws Exception {
+        // Arrange
+        String userToken = loginAsUser();
+
+        // Act
+        ResponseEntity<String> response = get("/api/v1/applications/me", userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("deve rejeitar listagem de candidaturas para admin retornando 403")
+    void deveRejeitarListagemSemRoleUser() {
+        // Arrange: admin tenta acessar /me
+
+        // Act
+        ResponseEntity<String> response = get("/api/v1/applications/me", adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    // -------------------------------------------------------------------------
+    // Bloco C — PATCH /applications/{id}/status
+    // -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("deve alterar status de PENDING para IN_REVIEW como admin")
+    void deveAlterarStatus_PendingParaInReview() throws Exception {
+        // Arrange
+        Long applicationId = seedApplication();
+        ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
+
+        // Act
+        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = parseJson(response);
+        assertThat(body.get("status").asText()).isEqualTo("IN_REVIEW");
+    }
+
+    @Test
+    @DisplayName("deve alterar status de IN_REVIEW para APPROVED como admin")
+    void deveAlterarStatus_InReviewParaApproved() throws Exception {
+        // Arrange
+        Long applicationId = seedApplication();
+        updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
+
+        ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.APPROVED);
+
+        // Act
+        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = parseJson(response);
+        assertThat(body.get("status").asText()).isEqualTo("APPROVED");
+    }
+
+    @Test
+    @DisplayName("deve alterar status de IN_REVIEW para REJECTED como admin")
+    void deveAlterarStatus_InReviewParaRejected() throws Exception {
+        // Arrange
+        Long applicationId = seedApplication();
+        updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
+
+        ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.REJECTED);
+
+        // Act
+        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = parseJson(response);
+        assertThat(body.get("status").asText()).isEqualTo("REJECTED");
+    }
+
+    @Test
+    @DisplayName("deve rejeitar transicao invalida PENDING para APPROVED retornando 422")
+    void deveRejeitarTransicaoInvalida_PendingParaApproved() {
+        // Arrange
+        Long applicationId = seedApplication();
+        ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.APPROVED);
+
+        // Act
+        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(response.getBody()).contains("Invalid status transition");
+    }
+
+    @Test
+    @DisplayName("deve rejeitar transicao invalida em status terminal retornando 422")
+    void deveRejeitarTransicaoInvalida_StatusTerminal() {
+        // Arrange
+        Long applicationId = seedApplication();
+        updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
+        updateStatus(applicationId, ApplicationStatus.APPROVED);
+
+        ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
+
+        // Act
+        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(response.getBody()).contains("Invalid status transition");
+    }
+
+    @Test
+    @DisplayName("deve rejeitar alteracao de status por usuario sem permissao retornando 403")
+    void deveRejeitarAlteracaoStatus_UsuarioSemPermissao() {
+        // Arrange
+        Long applicationId = seedApplication();
+        String userToken = loginAsUser();
+        ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
+
+        // Act
+        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, userToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    @DisplayName("deve retornar 404 para candidatura inexistente")
+    void deveRejeitarAlteracaoStatus_CandidaturaInexistente() {
+        // Arrange
+        ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
+
+        // Act
+        ResponseEntity<String> response = patch("/api/v1/applications/99999/status", request, adminToken);
+
+        // Assert
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    // -------------------------------------------------------------------------
+    // Domain helpers
+    // -------------------------------------------------------------------------
+
+    private ResponseEntity<String> apply(ApplicationRequest request, String token) {
+        return post("/api/v1/applications", request, token);
+    }
+
+    private Long seedVacancy(String title, VacancyStatus status) {
+        VacancyRequest request = new VacancyRequest(title, "Description", List.of(), status);
+        ResponseEntity<String> response = post("/api/v1/vacancies", request, adminToken);
+        try {
+            return objectMapper.readTree(response.getBody()).get("id").asLong();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to parse vacancy ID", e);
+        }
+    }
+
+    private Long seedApplication() {
+        Long vacancyId = seedVacancy("Test Vacancy", VacancyStatus.OPEN);
+        String userToken = loginAsUser();
+        ResponseEntity<String> response = apply(new ApplicationRequest(vacancyId), userToken);
+        try {
+            return objectMapper.readTree(response.getBody()).get("id").asLong();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to parse application ID", e);
+        }
+    }
+
+    private void updateStatus(Long applicationId, ApplicationStatus status) {
+        ApplicationStatusRequest request = new ApplicationStatusRequest(status);
+        patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+    }
+
+    private String loginAsAdmin() {
+        LoginRequest loginRequest = new LoginRequest("admin@pactosolucoes.com", "admin123");
+        ResponseEntity<TokenResponse> response = restTemplate.postForEntity(
+                url("/api/v1/auth/login"),
+                new HttpEntity<>(loginRequest, jsonHeaders()),
+                TokenResponse.class);
+        return response.getBody().token();
+    }
+
+    private String loginAsUser() {
+        String email = "user-" + System.nanoTime() + "@test.com";
+        RegisterRequest registerRequest = new RegisterRequest("Regular User", email, "password123");
+        restTemplate.postForEntity(url("/api/v1/auth/register"),
+                new HttpEntity<>(registerRequest, jsonHeaders()), String.class);
+
+        LoginRequest loginRequest = new LoginRequest(email, "password123");
+        ResponseEntity<TokenResponse> response = restTemplate.postForEntity(
+                url("/api/v1/auth/login"),
+                new HttpEntity<>(loginRequest, jsonHeaders()),
+                TokenResponse.class);
+        return response.getBody().token();
+    }
+
+    // -------------------------------------------------------------------------
+    // Infrastructure helpers
+    // -------------------------------------------------------------------------
+
+    private ResponseEntity<String> post(String path, Object body, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private ResponseEntity<String> get(String path, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.GET, new HttpEntity<>(headers), String.class);
+    }
+
+    private ResponseEntity<String> patch(String path, Object body, String token) {
+        HttpHeaders headers = jsonHeaders();
+        headers.setBearerAuth(token);
+        return restTemplate.exchange(url(path), HttpMethod.PATCH, new HttpEntity<>(body, headers), String.class);
+    }
+
+    private JsonNode parseJson(ResponseEntity<String> response) throws Exception {
+        return objectMapper.readTree(response.getBody());
+    }
+
+    private static RestTemplate createErrorTolerantRestTemplate() {
+        RestTemplate restTemplate = new RestTemplate(new JdkClientHttpRequestFactory());
+        restTemplate.setErrorHandler(new DefaultResponseErrorHandler() {
+            @Override
+            public boolean hasError(ClientHttpResponse response) {
+                return false;
+            }
+        });
+        return restTemplate;
+    }
+
+    private String url(String path) {
+        return "http://localhost:" + port + path;
+    }
+
+    private HttpHeaders jsonHeaders() {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return headers;
+    }
+}
