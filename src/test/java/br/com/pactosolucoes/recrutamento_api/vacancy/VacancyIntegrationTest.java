@@ -260,6 +260,64 @@ class VacancyIntegrationTest {
         assertStatus(response, HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    @DisplayName("should list applications by vacancy as admin returning 200 with applications")
+    void shouldListApplicationsByVacancy_asAdmin() throws Exception {
+
+        Long vacancyId = seedVacancy("Backend Developer", VacancyStatus.OPEN, List.of("Java"));
+        String userToken = loginAsUser();
+        applyToVacancy(userToken, vacancyId);
+
+        String userBToken = loginAsUser();
+        applyToVacancy(userBToken, vacancyId);
+
+        ResponseEntity<String> response = getVacancyApplications(vacancyId, adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(2);
+        assertThat(body.get(0).get("candidate").get("name").asText()).isNotBlank();
+        assertThat(body.get(0).get("status").asText()).isEqualTo("PENDING");
+        assertThat(body.get(0).get("vacancy").get("id").asLong()).isEqualTo(vacancyId);
+    }
+
+    @Test
+    @DisplayName("should return empty array when vacancy has no applications")
+    void shouldReturnEmptyArray_whenVacancyHasNoApplications() throws Exception {
+
+        Long vacancyId = seedVacancy("Empty Vacancy", VacancyStatus.OPEN, List.of());
+
+        ResponseEntity<String> response = getVacancyApplications(vacancyId, adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.isArray()).isTrue();
+        assertThat(body.size()).isEqualTo(0);
+    }
+
+    @Test
+    @DisplayName("should return 404 when listing applications for non-existent vacancy")
+    void shouldReturn404_whenListingApplicationsForNonExistentVacancy() {
+
+        ResponseEntity<String> response = getVacancyApplications(99999L, adminToken);
+
+        assertStatus(response, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("should reject listing applications by vacancy without ADMIN role returning 403")
+    void shouldRejectListingApplicationsByVacancy_withoutAdminRole() {
+
+        Long vacancyId = seedVacancy("Secret Vacancy", VacancyStatus.OPEN, List.of());
+        String userToken = loginAsUser();
+
+        ResponseEntity<String> response = getVacancyApplications(vacancyId, userToken);
+
+        assertStatus(response, HttpStatus.FORBIDDEN);
+    }
+
     // -------------------------------------------------------------------------
     // Domain helpers
     // -------------------------------------------------------------------------
@@ -286,6 +344,10 @@ class VacancyIntegrationTest {
 
     private ResponseEntity<String> updateVacancyStatus(Long id, VacancyStatusRequest request, String token) {
         return patch("/api/v1/vacancies/" + id + "/status", request, token);
+    }
+
+    private ResponseEntity<String> getVacancyApplications(Long id, String token) {
+        return get("/api/v1/vacancies/" + id + "/applications", token);
     }
 
     private Long seedVacancy(String title, VacancyStatus status, List<String> requirements) {

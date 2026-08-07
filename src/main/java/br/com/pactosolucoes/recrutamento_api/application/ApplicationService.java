@@ -94,6 +94,18 @@ public class ApplicationService {
         applicationRepository.saveAll(applications);
     }
 
+    @Transactional(readOnly = true)
+    public List<ApplicationResponse> listByVacancy(Long vacancyId) {
+        if (!vacancyRepository.existsById(vacancyId)) {
+            throw new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND);
+        }
+
+        return applicationRepository.findByVacancyIdOrderByAppliedAtDesc(vacancyId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     private void validateTransition(ApplicationStatus current, ApplicationStatus target) {
         boolean valid = switch (current) {
             case PENDING -> target == ApplicationStatus.IN_REVIEW;

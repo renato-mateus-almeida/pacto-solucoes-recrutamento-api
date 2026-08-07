@@ -13,4 +13,6 @@ public interface ApplicationRepository extends JpaRepository<ApplicationEntity, 
     long countByVacancyId(Long vacancyId);
 
     List<ApplicationEntity> findByVacancyIdAndStatusIn(Long vacancyId, List<ApplicationStatus> statuses);
+
+    List<ApplicationEntity> findByVacancyIdOrderByAppliedAtDesc(Long vacancyId);
 }

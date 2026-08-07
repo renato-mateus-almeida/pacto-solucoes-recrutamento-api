@@ -1,5 +1,7 @@
 package br.com.pactosolucoes.recrutamento_api.vacancy;
 
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationResponse;
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationService;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -23,9 +25,11 @@ import java.security.Principal;
 public class VacancyController {
 
     private final VacancyService vacancyService;
+    private final ApplicationService applicationService;
 
-    public VacancyController(VacancyService vacancyService) {
+    public VacancyController(VacancyService vacancyService, ApplicationService applicationService) {
         this.vacancyService = vacancyService;
+        this.applicationService = applicationService;
     }
 
     @PostMapping
@@ -41,6 +45,13 @@ public class VacancyController {
             @RequestParam(required = false) String requirement) {
         List<VacancyResponse> vacancies = vacancyService.list(status, requirement);
         return ResponseEntity.ok(vacancies);
+    }
+
+    @GetMapping("/{id}/applications")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<ApplicationResponse>> listApplications(@PathVariable Long id) {
+        List<ApplicationResponse> applications = applicationService.listByVacancy(id);
+        return ResponseEntity.ok(applications);
     }
 
     @GetMapping("/{id}")
