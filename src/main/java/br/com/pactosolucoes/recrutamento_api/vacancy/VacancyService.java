@@ -1,23 +1,32 @@
 package br.com.pactosolucoes.recrutamento_api.vacancy;
 
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationRepository;
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationService;
 import br.com.pactosolucoes.recrutamento_api.shared.exception.BusinessException;
 import br.com.pactosolucoes.recrutamento_api.user.UserEntity;
 import br.com.pactosolucoes.recrutamento_api.user.UserRepository;
-import java.util.Collections;
-import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
 
 @Service
 public class VacancyService {
 
     private final VacancyRepository vacancyRepository;
     private final UserRepository userRepository;
+    private final ApplicationRepository applicationRepository;
+    private final ApplicationService applicationService;
 
-    public VacancyService(VacancyRepository vacancyRepository, UserRepository userRepository) {
+    public VacancyService(VacancyRepository vacancyRepository,
+                          UserRepository userRepository,
+                          ApplicationRepository applicationRepository,
+                          ApplicationService applicationService) {
         this.vacancyRepository = vacancyRepository;
         this.userRepository = userRepository;
+        this.applicationRepository = applicationRepository;
+        this.applicationService = applicationService;
     }
 
     @Transactional
@@ -86,6 +95,11 @@ public class VacancyService {
                 .orElseThrow(() -> new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND));
         vacancy.updateStatus(request.status());
         vacancyRepository.save(vacancy);
+
+        if (request.status() == VacancyStatus.CLOSED) {
+            applicationService.rejectPendingAndInReviewByVacancy(id);
+        }
+
         return toResponse(vacancy);
     }
 
@@ -94,6 +108,14 @@ public class VacancyService {
         if (!vacancyRepository.existsById(id)) {
             throw new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND);
         }
+
+        long applicationCount = applicationRepository.countByVacancyId(id);
+        if (applicationCount > 0) {
+            throw new BusinessException(
+                    "Cannot delete vacancy with existing applications. Close the vacancy instead.",
+                    HttpStatus.CONFLICT);
+        }
+
         vacancyRepository.deleteById(id);
     }
 

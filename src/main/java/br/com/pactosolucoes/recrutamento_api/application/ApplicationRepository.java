@@ -9,4 +9,8 @@ public interface ApplicationRepository extends JpaRepository<ApplicationEntity, 
     boolean existsByCandidateIdAndVacancyId(Long candidateId, Long vacancyId);
 
     List<ApplicationEntity> findByCandidateIdOrderByAppliedAtDesc(Long candidateId);
+
+    long countByVacancyId(Long vacancyId);
+
+    List<ApplicationEntity> findByVacancyIdAndStatusIn(Long vacancyId, List<ApplicationStatus> statuses);
 }

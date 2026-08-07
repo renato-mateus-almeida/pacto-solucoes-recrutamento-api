@@ -2,6 +2,9 @@ package br.com.pactosolucoes.recrutamento_api.vacancy;
 
 import br.com.pactosolucoes.recrutamento_api.TestcontainersConfiguration;
 import br.com.pactosolucoes.recrutamento_api.application.ApplicationRepository;
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationRequest;
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationStatus;
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationStatusRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.LoginRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.RegisterRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.TokenResponse;
@@ -167,6 +170,58 @@ class VacancyIntegrationTest {
     }
 
     @Test
+    @DisplayName("should return 409 when deleting vacancy with existing applications")
+    void shouldReturn409_whenDeletingVacancyWithApplications() {
+
+        Long vacancyId = seedVacancy("Popular Vacancy", VacancyStatus.OPEN, List.of("Java"));
+        String userToken = loginAsUser();
+        applyToVacancy(userToken, vacancyId);
+
+        ResponseEntity<String> response = deleteVacancy(vacancyId, adminToken);
+
+        assertStatus(response, HttpStatus.CONFLICT);
+        assertThat(response.getBody()).contains("Close the vacancy instead");
+    }
+
+    @Test
+    @DisplayName("should reject pending and in-review applications when vacancy is closed")
+    void shouldRejectApplications_whenVacancyClosed() throws Exception {
+
+        Long vacancyId = seedVacancy("Closable Vacancy", VacancyStatus.OPEN, List.of("Java"));
+        String userA = loginAsUser();
+        String userB = loginAsUser();
+        String userC = loginAsUser();
+
+        Long appA = applyToVacancy(userA, vacancyId); // PENDING
+        Long appB = applyToVacancy(userB, vacancyId); // PENDING -> IN_REVIEW
+        Long appC = applyToVacancy(userC, vacancyId); // PENDING -> IN_REVIEW -> APPROVED
+
+        updateApplicationStatus(appB, ApplicationStatus.IN_REVIEW);
+        updateApplicationStatus(appC, ApplicationStatus.IN_REVIEW);
+        updateApplicationStatus(appC, ApplicationStatus.APPROVED);
+
+        VacancyStatusRequest closeRequest = new VacancyStatusRequest(VacancyStatus.CLOSED);
+        ResponseEntity<String> response = updateVacancyStatus(vacancyId, closeRequest, adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.get("status").asText()).isEqualTo("CLOSED");
+
+        // PENDING → REJECTED
+        assertThat(applicationRepository.findById(appA).orElseThrow().getStatus())
+                .isEqualTo(ApplicationStatus.REJECTED);
+
+        // IN_REVIEW → REJECTED
+        assertThat(applicationRepository.findById(appB).orElseThrow().getStatus())
+                .isEqualTo(ApplicationStatus.REJECTED);
+
+        // APPROVED mantido
+        assertThat(applicationRepository.findById(appC).orElseThrow().getStatus())
+                .isEqualTo(ApplicationStatus.APPROVED);
+    }
+
+    @Test
     @DisplayName("should return 404 when vacancy not found")
     void shouldReturn404_whenVacancyNotFound() {
 
@@ -241,6 +296,21 @@ class VacancyIntegrationTest {
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse vacancy ID", e);
         }
+    }
+
+    private Long applyToVacancy(String userToken, Long vacancyId) {
+        ApplicationRequest request = new ApplicationRequest(vacancyId);
+        ResponseEntity<String> response = post("/api/v1/applications", request, userToken);
+        try {
+            return objectMapper.readTree(response.getBody()).get("id").asLong();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to parse application ID", e);
+        }
+    }
+
+    private void updateApplicationStatus(Long applicationId, ApplicationStatus status) {
+        ApplicationStatusRequest request = new ApplicationStatusRequest(status);
+        patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
     }
 
     private String loginAsAdmin() {

@@ -12,6 +12,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+
 @Service
 public class ApplicationService {
 
@@ -80,6 +82,16 @@ public class ApplicationService {
         applicationRepository.save(application);
 
         return toResponse(application);
+    }
+
+    @Transactional
+    public void rejectPendingAndInReviewByVacancy(Long vacancyId) {
+        List<ApplicationStatus> statusesToReject = List.of(ApplicationStatus.PENDING, ApplicationStatus.IN_REVIEW);
+        List<ApplicationEntity> applications = applicationRepository
+                .findByVacancyIdAndStatusIn(vacancyId, statusesToReject);
+
+        applications.forEach(app -> app.updateStatus(ApplicationStatus.REJECTED));
+        applicationRepository.saveAll(applications);
     }
 
     private void validateTransition(ApplicationStatus current, ApplicationStatus target) {
