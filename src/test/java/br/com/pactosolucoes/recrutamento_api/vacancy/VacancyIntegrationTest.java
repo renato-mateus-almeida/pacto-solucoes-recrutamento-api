@@ -1,19 +1,20 @@
 package br.com.pactosolucoes.recrutamento_api.vacancy;
 
 import br.com.pactosolucoes.recrutamento_api.TestcontainersConfiguration;
+import br.com.pactosolucoes.recrutamento_api.application.ApplicationRepository;
 import br.com.pactosolucoes.recrutamento_api.auth.LoginRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.RegisterRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.TokenResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.*;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
@@ -27,11 +28,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class VacancyIntegrationTest {
 
     @LocalServerPort
     private int port;
+
+    @Autowired
+    private ApplicationRepository applicationRepository;
+
+    @Autowired
+    private VacancyRepository vacancyRepository;
 
     private RestTemplate restTemplate;
     private ObjectMapper objectMapper;
@@ -41,6 +47,10 @@ class VacancyIntegrationTest {
     void setUp() {
         restTemplate = createErrorTolerantRestTemplate();
         objectMapper = new ObjectMapper();
+
+        applicationRepository.deleteAll();
+        vacancyRepository.deleteAll();
+
         adminToken = loginAsAdmin();
     }
 
@@ -243,11 +253,12 @@ class VacancyIntegrationTest {
     }
 
     private String loginAsUser() {
-        RegisterRequest registerRequest = new RegisterRequest("Regular User", "user@test.com", "password123");
+        String email = "user-" + System.nanoTime() + "@test.com";
+        RegisterRequest registerRequest = new RegisterRequest("Regular User", email, "password123");
         restTemplate.postForEntity(url("/api/v1/auth/register"),
                 new HttpEntity<>(registerRequest, jsonHeaders()), String.class);
 
-        LoginRequest loginRequest = new LoginRequest("user@test.com", "password123");
+        LoginRequest loginRequest = new LoginRequest(email, "password123");
         ResponseEntity<TokenResponse> response = restTemplate.postForEntity(
                 url("/api/v1/auth/login"),
                 new HttpEntity<>(loginRequest, jsonHeaders()),
