@@ -52,6 +52,21 @@ public class AuthService {
         return new TokenResponse(generateToken(user), user.getName(), user.getRole().name());
     }
 
+    public TokenResponse login(LoginRequest request, UserRole expectedRole) {
+        UserEntity user = userRepository.findByEmail(request.email())
+                .orElseThrow(() -> new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED));
+
+        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+            throw new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED);
+        }
+
+        if (user.getRole() != expectedRole) {
+            throw new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED);
+        }
+
+        return new TokenResponse(generateToken(user), user.getName(), user.getRole().name());
+    }
+
     private String generateToken(UserEntity user) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
