@@ -69,12 +69,12 @@ class ApplicationIntegrationTest {
     @DisplayName("should create application with valid data returning 201")
     void shouldCreateApplication_withValidData() throws Exception {
         // Arrange
-        Long vacancyId = seedVacancy("Backend Developer", VacancyStatus.OPEN);
+        Long vacancyId = createVacancy("Backend Developer", VacancyStatus.OPEN);
         String userToken = loginAsUser();
         ApplicationRequest request = new ApplicationRequest(vacancyId);
 
         // Act
-        ResponseEntity<String> response = apply(request, userToken);
+        ResponseEntity<String> response = applyToVacancy(request, userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -92,15 +92,15 @@ class ApplicationIntegrationTest {
     @DisplayName("should reject duplicate application returning 409")
     void shouldRejectDuplicateApplication() {
         // Arrange
-        Long vacancyId = seedVacancy("Java Dev", VacancyStatus.OPEN);
+        Long vacancyId = createVacancy("Java Dev", VacancyStatus.OPEN);
         String userToken = loginAsUser();
         ApplicationRequest request = new ApplicationRequest(vacancyId);
 
         // Act: first application (should pass)
-        apply(request, userToken);
+        applyToVacancy(request, userToken);
 
         // Act: second application (should fail)
-        ResponseEntity<String> response = apply(request, userToken);
+        ResponseEntity<String> response = applyToVacancy(request, userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -111,12 +111,12 @@ class ApplicationIntegrationTest {
     @DisplayName("should reject application when vacancy is not open returning 422")
     void shouldRejectApplication_whenVacancyNotOpen() {
         // Arrange
-        Long vacancyId = seedVacancy("Closed Position", VacancyStatus.CLOSED);
+        Long vacancyId = createVacancy("Closed Position", VacancyStatus.CLOSED);
         String userToken = loginAsUser();
         ApplicationRequest request = new ApplicationRequest(vacancyId);
 
         // Act
-        ResponseEntity<String> response = apply(request, userToken);
+        ResponseEntity<String> response = applyToVacancy(request, userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -131,7 +131,7 @@ class ApplicationIntegrationTest {
         ApplicationRequest request = new ApplicationRequest(99999L);
 
         // Act
-        ResponseEntity<String> response = apply(request, userToken);
+        ResponseEntity<String> response = applyToVacancy(request, userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -141,11 +141,11 @@ class ApplicationIntegrationTest {
     @DisplayName("should reject application when user is admin returning 403")
     void shouldRejectApplication_whenAdmin() {
         // Arrange
-        Long vacancyId = seedVacancy("Admin Test", VacancyStatus.OPEN);
+        Long vacancyId = createVacancy("Admin Test", VacancyStatus.OPEN);
         ApplicationRequest request = new ApplicationRequest(vacancyId);
 
         // Act
-        ResponseEntity<String> response = apply(request, adminToken);
+        ResponseEntity<String> response = applyToVacancy(request, adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -155,15 +155,11 @@ class ApplicationIntegrationTest {
     @DisplayName("should reject application without authentication returning 401")
     void shouldRejectApplication_withoutAuthentication() {
         // Arrange
-        Long vacancyId = seedVacancy("No Auth Test", VacancyStatus.OPEN);
+        Long vacancyId = createVacancy("No Auth Test", VacancyStatus.OPEN);
         ApplicationRequest request = new ApplicationRequest(vacancyId);
 
         // Act
-        ResponseEntity<String> response = restTemplate.exchange(
-                url("/api/v1/applications"),
-                HttpMethod.POST,
-                new HttpEntity<>(request, jsonHeaders()),
-                String.class);
+        ResponseEntity<String> response = applyToVacancyUnauthenticated(request);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -177,7 +173,7 @@ class ApplicationIntegrationTest {
         ApplicationRequest request = new ApplicationRequest(null);
 
         // Act
-        ResponseEntity<String> response = apply(request, userToken);
+        ResponseEntity<String> response = applyToVacancy(request, userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -191,15 +187,15 @@ class ApplicationIntegrationTest {
     @DisplayName("should list my applications when user has applications")
     void shouldListMyApplications_withApplications() throws Exception {
         // Arrange
-        Long v1 = seedVacancy("Vacancy A", VacancyStatus.OPEN);
-        Long v2 = seedVacancy("Vacancy B", VacancyStatus.OPEN);
+        Long v1 = createVacancy("Vacancy A", VacancyStatus.OPEN);
+        Long v2 = createVacancy("Vacancy B", VacancyStatus.OPEN);
         String userToken = loginAsUser();
 
-        apply(new ApplicationRequest(v1), userToken);
-        apply(new ApplicationRequest(v2), userToken);
+        applyToVacancy(new ApplicationRequest(v1), userToken);
+        applyToVacancy(new ApplicationRequest(v2), userToken);
 
         // Act
-        ResponseEntity<String> response = get("/api/v1/applications/me", userToken);
+        ResponseEntity<String> response = listMyApplications(userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -216,7 +212,7 @@ class ApplicationIntegrationTest {
         String userToken = loginAsUser();
 
         // Act
-        ResponseEntity<String> response = get("/api/v1/applications/me", userToken);
+        ResponseEntity<String> response = listMyApplications(userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -230,7 +226,7 @@ class ApplicationIntegrationTest {
         // Arrange: admin tries to access /me
 
         // Act
-        ResponseEntity<String> response = get("/api/v1/applications/me", adminToken);
+        ResponseEntity<String> response = listMyApplications(adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -244,11 +240,11 @@ class ApplicationIntegrationTest {
     @DisplayName("should update status from PENDING to IN_REVIEW as admin")
     void shouldUpdateStatus_fromPendingToInReview() throws Exception {
         // Arrange
-        Long applicationId = seedApplication();
+        Long applicationId = createApplication();
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
 
         // Act
-        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+        ResponseEntity<String> response = updateApplicationStatus(applicationId, request, adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -260,13 +256,13 @@ class ApplicationIntegrationTest {
     @DisplayName("should update status from IN_REVIEW to APPROVED as admin")
     void shouldUpdateStatus_fromInReviewToApproved() throws Exception {
         // Arrange
-        Long applicationId = seedApplication();
-        updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
+        Long applicationId = createApplication();
+        updateApplicationStatus(applicationId, ApplicationStatus.IN_REVIEW);
 
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.APPROVED);
 
         // Act
-        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+        ResponseEntity<String> response = updateApplicationStatus(applicationId, request, adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -278,13 +274,13 @@ class ApplicationIntegrationTest {
     @DisplayName("should update status from IN_REVIEW to REJECTED as admin")
     void shouldUpdateStatus_fromInReviewToRejected() throws Exception {
         // Arrange
-        Long applicationId = seedApplication();
-        updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
+        Long applicationId = createApplication();
+        updateApplicationStatus(applicationId, ApplicationStatus.IN_REVIEW);
 
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.REJECTED);
 
         // Act
-        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+        ResponseEntity<String> response = updateApplicationStatus(applicationId, request, adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -296,11 +292,11 @@ class ApplicationIntegrationTest {
     @DisplayName("should reject invalid transition from PENDING to APPROVED returning 422")
     void shouldRejectInvalidTransition_fromPendingToApproved() {
         // Arrange
-        Long applicationId = seedApplication();
+        Long applicationId = createApplication();
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.APPROVED);
 
         // Act
-        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+        ResponseEntity<String> response = updateApplicationStatus(applicationId, request, adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -311,14 +307,14 @@ class ApplicationIntegrationTest {
     @DisplayName("should reject invalid transition when status is terminal returning 422")
     void shouldRejectInvalidTransition_whenTerminalStatus() {
         // Arrange
-        Long applicationId = seedApplication();
-        updateStatus(applicationId, ApplicationStatus.IN_REVIEW);
-        updateStatus(applicationId, ApplicationStatus.APPROVED);
+        Long applicationId = createApplication();
+        updateApplicationStatus(applicationId, ApplicationStatus.IN_REVIEW);
+        updateApplicationStatus(applicationId, ApplicationStatus.APPROVED);
 
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
 
         // Act
-        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+        ResponseEntity<String> response = updateApplicationStatus(applicationId, request, adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -329,12 +325,12 @@ class ApplicationIntegrationTest {
     @DisplayName("should reject status update without admin role returning 403")
     void shouldRejectStatusUpdate_withoutAdminRole() {
         // Arrange
-        Long applicationId = seedApplication();
+        Long applicationId = createApplication();
         String userToken = loginAsUser();
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
 
         // Act
-        ResponseEntity<String> response = patch("/api/v1/applications/" + applicationId + "/status", request, userToken);
+        ResponseEntity<String> response = updateApplicationStatus(applicationId, request, userToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
@@ -347,7 +343,7 @@ class ApplicationIntegrationTest {
         ApplicationStatusRequest request = new ApplicationStatusRequest(ApplicationStatus.IN_REVIEW);
 
         // Act
-        ResponseEntity<String> response = patch("/api/v1/applications/99999/status", request, adminToken);
+        ResponseEntity<String> response = updateApplicationStatus(99999L, request, adminToken);
 
         // Assert
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -357,11 +353,34 @@ class ApplicationIntegrationTest {
     // Domain helpers
     // -------------------------------------------------------------------------
 
-    private ResponseEntity<String> apply(ApplicationRequest request, String token) {
+    private ResponseEntity<String> applyToVacancy(ApplicationRequest request, String token) {
         return post("/api/v1/applications", request, token);
     }
 
-    private Long seedVacancy(String title, VacancyStatus status) {
+    private ResponseEntity<String> applyToVacancyUnauthenticated(ApplicationRequest request) {
+        return restTemplate.exchange(
+                url("/api/v1/applications"),
+                HttpMethod.POST,
+                new HttpEntity<>(request, jsonHeaders()),
+                String.class);
+    }
+
+    private ResponseEntity<String> listMyApplications(String token) {
+        return get("/api/v1/applications/me", token);
+    }
+
+    private ResponseEntity<String> updateApplicationStatus(Long applicationId,
+                                                            ApplicationStatusRequest request,
+                                                            String token) {
+        return patch("/api/v1/applications/" + applicationId + "/status", request, token);
+    }
+
+    private void updateApplicationStatus(Long applicationId, ApplicationStatus status) {
+        ApplicationStatusRequest request = new ApplicationStatusRequest(status);
+        patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
+    }
+
+    private Long createVacancy(String title, VacancyStatus status) {
         VacancyRequest request = new VacancyRequest(title, "Description", List.of(), status);
         ResponseEntity<String> response = post("/api/v1/vacancies", request, adminToken);
         try {
@@ -371,20 +390,15 @@ class ApplicationIntegrationTest {
         }
     }
 
-    private Long seedApplication() {
-        Long vacancyId = seedVacancy("Test Vacancy", VacancyStatus.OPEN);
+    private Long createApplication() {
+        Long vacancyId = createVacancy("Test Vacancy", VacancyStatus.OPEN);
         String userToken = loginAsUser();
-        ResponseEntity<String> response = apply(new ApplicationRequest(vacancyId), userToken);
+        ResponseEntity<String> response = applyToVacancy(new ApplicationRequest(vacancyId), userToken);
         try {
             return objectMapper.readTree(response.getBody()).get("id").asLong();
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse application ID", e);
         }
-    }
-
-    private void updateStatus(Long applicationId, ApplicationStatus status) {
-        ApplicationStatusRequest request = new ApplicationStatusRequest(status);
-        patch("/api/v1/applications/" + applicationId + "/status", request, adminToken);
     }
 
     private String loginAsAdmin() {
