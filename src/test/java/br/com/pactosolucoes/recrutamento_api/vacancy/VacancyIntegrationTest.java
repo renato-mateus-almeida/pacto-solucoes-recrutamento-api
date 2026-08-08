@@ -205,6 +205,25 @@ class VacancyIntegrationTest {
     }
 
     @Test
+    @DisplayName("should order vacancies by status OPEN first, CLOSED last when no status filter")
+    void shouldOrderVacanciesByStatus_whenNoStatusFilter() throws Exception {
+
+        seedVacancy("Closed Python", VacancyStatus.CLOSED, List.of("Python"));
+        seedVacancy("Draft Ruby", VacancyStatus.DRAFT, List.of("Ruby"));
+        seedVacancy("Open Java", VacancyStatus.OPEN, List.of("Java"));
+
+        ResponseEntity<String> response = listVacancies("", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(3);
+        assertThat(body.get(0).get("status").asText()).isEqualTo("OPEN");
+        assertThat(body.get(1).get("status").asText()).isEqualTo("DRAFT");
+        assertThat(body.get(2).get("status").asText()).isEqualTo("CLOSED");
+    }
+
+    @Test
     @DisplayName("should get vacancy by id with requirements")
     void shouldGetVacancyById_withRequirements() throws Exception {
 

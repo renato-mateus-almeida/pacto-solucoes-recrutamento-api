@@ -61,6 +61,14 @@ public class VacancyService {
             vacancies = vacancyRepository.findAll();
         }
 
+        if (status == null) {
+            vacancies.sort(java.util.Comparator.comparingInt(v -> switch (v.getStatus()) {
+                case OPEN -> 0;
+                case DRAFT -> 1;
+                case CLOSED -> 2;
+            }));
+        }
+
         return vacancies.stream().map(this::toResponse).toList();
     }
 
