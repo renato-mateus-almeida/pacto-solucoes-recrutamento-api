@@ -18,6 +18,20 @@ services:
     networks:
       - recrutamento-network
 
+  api:
+    build: .
+    container_name: recrutamento-api
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      APP_JWT_SECRET: ${APP_JWT_SECRET:-change-me-in-production-minimo-32-chars}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - recrutamento-network
+
 networks:
   recrutamento-network:
     driver: bridge
