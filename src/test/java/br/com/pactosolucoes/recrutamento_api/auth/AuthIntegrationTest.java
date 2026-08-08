@@ -1,6 +1,7 @@
 package br.com.pactosolucoes.recrutamento_api.auth;
 
 import br.com.pactosolucoes.recrutamento_api.TestcontainersConfiguration;
+import br.com.pactosolucoes.recrutamento_api.user.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -76,15 +77,19 @@ class AuthIntegrationTest {
     @Test
     @DisplayName("should authenticate with correct credentials returning 200 and JWT token")
     void shouldAuthenticate_withCorrectCredentials() throws Exception {
-        registerUser(new RegisterRequest("Test User", "login@teste.com", "senha123"));
+        String testEmail = "login@teste.com";
+        String testPassword = "senha123";
+        String testUserName = "Test User";
 
-        ResponseEntity<String> response = loginUser(new LoginRequest("login@teste.com", "senha123"));
+        registerUser(new RegisterRequest(testUserName, testEmail, testPassword));
+
+        ResponseEntity<String> response = loginUser(new LoginRequest(testEmail, testPassword));
 
         assertStatus(response, HttpStatus.OK);
         var body = parseJson(response);
         assertThat(body.get("token").asText()).isNotBlank();
-        assertThat(body.get("name").asText()).isEqualTo("Test User");
-        assertThat(body.get("role").asText()).isEqualTo("USER");
+        assertThat(body.get("name").asText()).isEqualTo(testUserName);
+        assertThat(body.get("role").asText()).isEqualTo(UserRole.USER.toString());
     }
 
     @Test
@@ -97,65 +102,6 @@ class AuthIntegrationTest {
         ResponseEntity<String> loginResponse = loginUser(new LoginRequest("wrong@teste.com", "wrong_password"));
 
         assertStatus(loginResponse, HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
-    @DisplayName("should login as candidate with USER role returning 200 and token")
-    void shouldLoginAsCandidate_withUserRole() throws Exception {
-
-        registerUser(new RegisterRequest("Candidate User", "candidate@teste.com", "senha123"));
-
-        ResponseEntity<String> response = loginCandidate(new LoginRequest("candidate@teste.com", "senha123"));
-
-        assertStatus(response, HttpStatus.OK);
-        var body = parseJson(response);
-        assertThat(body.get("token").asText()).isNotBlank();
-        assertThat(body.get("name").asText()).isEqualTo("Candidate User");
-        assertThat(body.get("role").asText()).isEqualTo("USER");
-    }
-
-    @Test
-    @DisplayName("should reject candidate login when user is ADMIN returning 401 identical to invalid credentials")
-    void shouldRejectCandidateLogin_whenUserIsAdmin() {
-
-        ResponseEntity<String> response = loginCandidate(new LoginRequest("admin@pactosolucoes.com", "admin123"));
-
-        assertStatus(response, HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody()).contains("Invalid credentials");
-    }
-
-    @Test
-    @DisplayName("should login as evaluator with ADMIN role returning 200 and token")
-    void shouldLoginAsEvaluator_withAdminRole() throws Exception {
-
-        ResponseEntity<String> response = loginEvaluator(new LoginRequest("admin@pactosolucoes.com", "admin123"));
-
-        assertStatus(response, HttpStatus.OK);
-        var body = parseJson(response);
-        assertThat(body.get("token").asText()).isNotBlank();
-        assertThat(body.get("role").asText()).isEqualTo("ADMIN");
-    }
-
-    @Test
-    @DisplayName("should reject evaluator login when user is USER returning 401 identical to invalid credentials")
-    void shouldRejectEvaluatorLogin_whenUserIsUser() {
-
-        registerUser(new RegisterRequest("Regular User", "regular@teste.com", "senha123"));
-
-        ResponseEntity<String> response = loginEvaluator(new LoginRequest("regular@teste.com", "senha123"));
-
-        assertStatus(response, HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody()).contains("Invalid credentials");
-    }
-
-    @Test
-    @DisplayName("should return identical 401 response for candidate login with non-existent email")
-    void shouldReturnIdentical401_forCandidateLoginWithNonExistentEmail() {
-
-        ResponseEntity<String> response = loginCandidate(new LoginRequest("noone@teste.com", "anypassword"));
-
-        assertStatus(response, HttpStatus.UNAUTHORIZED);
-        assertThat(response.getBody()).contains("Invalid credentials");
     }
 
     // -------------------------------------------------------------------------
@@ -173,14 +119,6 @@ class AuthIntegrationTest {
 
     private ResponseEntity<String> loginUser(LoginRequest loginRequest) {
         return post("/api/v1/auth/login", loginRequest);
-    }
-
-    private ResponseEntity<String> loginCandidate(LoginRequest loginRequest) {
-        return post("/api/v1/auth/login/candidate", loginRequest);
-    }
-
-    private ResponseEntity<String> loginEvaluator(LoginRequest loginRequest) {
-        return post("/api/v1/auth/login/evaluator", loginRequest);
     }
 
     private void assertStatus(ResponseEntity<String> response, HttpStatus expected) {

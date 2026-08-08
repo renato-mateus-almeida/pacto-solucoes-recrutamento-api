@@ -1,6 +1,5 @@
 package br.com.pactosolucoes.recrutamento_api.auth;
 
-import br.com.pactosolucoes.recrutamento_api.user.UserRole;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,18 +27,6 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
         TokenResponse response = authService.login(request);
-        return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/login/candidate")
-    public ResponseEntity<TokenResponse> loginAsCandidate(@Valid @RequestBody LoginRequest request) {
-        TokenResponse response = authService.login(request, UserRole.USER);
-        return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/login/evaluator")
-    public ResponseEntity<TokenResponse> loginAsEvaluator(@Valid @RequestBody LoginRequest request) {
-        TokenResponse response = authService.login(request, UserRole.ADMIN);
         return ResponseEntity.ok(response);
     }
 }

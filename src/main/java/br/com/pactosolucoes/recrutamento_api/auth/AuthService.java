@@ -2,8 +2,9 @@ package br.com.pactosolucoes.recrutamento_api.auth;
 
 import br.com.pactosolucoes.recrutamento_api.user.UserEntity;
 import br.com.pactosolucoes.recrutamento_api.user.UserRepository;
-import br.com.pactosolucoes.recrutamento_api.user.UserRole;
 import java.time.Instant;
+
+import br.com.pactosolucoes.recrutamento_api.user.UserRole;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -46,21 +47,6 @@ public class AuthService {
                 .orElseThrow(() -> new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED));
 
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
-            throw new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED);
-        }
-
-        return new TokenResponse(generateToken(user), user.getName(), user.getRole().name());
-    }
-
-    public TokenResponse login(LoginRequest request, UserRole expectedRole) {
-        UserEntity user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED));
-
-        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
-            throw new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED);
-        }
-
-        if (user.getRole() != expectedRole) {
             throw new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED);
         }
 
