@@ -1,5 +1,6 @@
 package br.com.pactosolucoes.recrutamento_api.application;
 
+import br.com.pactosolucoes.recrutamento_api.evaluation.EvaluationEntity;
 import br.com.pactosolucoes.recrutamento_api.user.UserEntity;
 import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyEntity;
 import jakarta.persistence.Column;
@@ -12,6 +13,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import lombok.Getter;
@@ -44,6 +46,9 @@ public class ApplicationEntity {
 
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
+
+    @OneToOne(mappedBy = "application", fetch = FetchType.LAZY)
+    private EvaluationEntity evaluation;
 
     public ApplicationEntity(UserEntity candidate, VacancyEntity vacancy, ApplicationStatus status) {
         this.candidate = candidate;

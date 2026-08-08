@@ -3,6 +3,7 @@ package br.com.pactosolucoes.recrutamento_api.dashboard;
 import br.com.pactosolucoes.recrutamento_api.application.ApplicationEntity;
 import br.com.pactosolucoes.recrutamento_api.application.ApplicationRepository;
 import br.com.pactosolucoes.recrutamento_api.application.ApplicationStatus;
+import br.com.pactosolucoes.recrutamento_api.evaluation.EvaluationService;
 import br.com.pactosolucoes.recrutamento_api.shared.exception.BusinessException;
 import br.com.pactosolucoes.recrutamento_api.user.UserEntity;
 import br.com.pactosolucoes.recrutamento_api.user.UserRepository;
@@ -19,11 +20,14 @@ public class DashboardService {
 
     private final ApplicationRepository applicationRepository;
     private final UserRepository userRepository;
+    private final EvaluationService evaluationService;
 
     public DashboardService(ApplicationRepository applicationRepository,
-                            UserRepository userRepository) {
+                            UserRepository userRepository,
+                            EvaluationService evaluationService) {
         this.applicationRepository = applicationRepository;
         this.userRepository = userRepository;
+        this.evaluationService = evaluationService;
     }
 
     @Transactional(readOnly = true)
@@ -59,7 +63,7 @@ public class DashboardService {
                         entity.getVacancy().getTitle()),
                 entity.getStatus(),
                 entity.getAppliedAt(),
-                null // feedback sera populado quando a feature de Evaluation for implementada
+                evaluationService.getFeedbackByApplicationId(entity.getId())
         );
     }
 }
