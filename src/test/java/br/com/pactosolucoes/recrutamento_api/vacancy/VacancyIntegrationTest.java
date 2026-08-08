@@ -8,6 +8,7 @@ import br.com.pactosolucoes.recrutamento_api.application.ApplicationStatusReques
 import br.com.pactosolucoes.recrutamento_api.auth.LoginRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.RegisterRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.TokenResponse;
+import br.com.pactosolucoes.recrutamento_api.evaluation.EvaluationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,9 @@ class VacancyIntegrationTest {
     @Autowired
     private VacancyRepository vacancyRepository;
 
+    @Autowired
+    private EvaluationRepository evaluationRepository;
+
     private RestTemplate restTemplate;
     private ObjectMapper objectMapper;
     private String adminToken;
@@ -51,6 +55,7 @@ class VacancyIntegrationTest {
         restTemplate = createErrorTolerantRestTemplate();
         objectMapper = new ObjectMapper();
 
+        evaluationRepository.deleteAll();
         applicationRepository.deleteAll();
         vacancyRepository.deleteAll();
 

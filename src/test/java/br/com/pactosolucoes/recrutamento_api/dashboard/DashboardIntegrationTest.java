@@ -8,6 +8,7 @@ import br.com.pactosolucoes.recrutamento_api.application.ApplicationStatusReques
 import br.com.pactosolucoes.recrutamento_api.auth.LoginRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.RegisterRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.TokenResponse;
+import br.com.pactosolucoes.recrutamento_api.evaluation.EvaluationRepository;
 import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyRepository;
 import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyRequest;
 import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyStatus;
@@ -56,6 +57,9 @@ class DashboardIntegrationTest {
     @Autowired
     private VacancyRepository vacancyRepository;
 
+    @Autowired
+    private EvaluationRepository evaluationRepository;
+
     private RestTemplate restTemplate;
     private ObjectMapper objectMapper;
     private String adminToken;
@@ -65,6 +69,7 @@ class DashboardIntegrationTest {
         restTemplate = createErrorTolerantRestTemplate();
         objectMapper = new ObjectMapper();
 
+        evaluationRepository.deleteAll();
         applicationRepository.deleteAll();
         vacancyRepository.deleteAll();
 
