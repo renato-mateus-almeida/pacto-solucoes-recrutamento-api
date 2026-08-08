@@ -48,15 +48,15 @@ public class VacancyService {
     }
 
     @Transactional(readOnly = true)
-    public List<VacancyResponse> list(VacancyStatus status, String requirement) {
+    public List<VacancyResponse> list(VacancyStatus status, String search) {
         List<VacancyEntity> vacancies;
 
-        if (status != null && requirement != null) {
-            vacancies = vacancyRepository.findByStatusAndRequirementContaining(status, requirement);
+        if (status != null && search != null) {
+            vacancies = vacancyRepository.searchByStatusAndKeyword(status, search);
         } else if (status != null) {
             vacancies = vacancyRepository.findByStatus(status);
-        } else if (requirement != null) {
-            vacancies = vacancyRepository.findByRequirementContaining(requirement);
+        } else if (search != null) {
+            vacancies = vacancyRepository.searchByKeyword(search);
         } else {
             vacancies = vacancyRepository.findAll();
         }

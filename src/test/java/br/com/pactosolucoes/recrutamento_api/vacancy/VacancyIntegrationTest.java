@@ -111,19 +111,97 @@ class VacancyIntegrationTest {
     }
 
     @Test
-    @DisplayName("should list vacancies with requirement filter using partial match")
-    void shouldListVacancies_withRequirementFilter() throws Exception {
+    @DisplayName("should list vacancies with search filtering by requirement using partial match")
+    void shouldListVacancies_withSearch_byRequirement() throws Exception {
 
         seedVacancy("Java Dev", VacancyStatus.OPEN, List.of("Java 17"));
         seedVacancy("Python Dev", VacancyStatus.OPEN, List.of("Python 3"));
 
-        ResponseEntity<String> response = listVacancies("?requirement=Java", adminToken);
+        ResponseEntity<String> response = listVacancies("?search=Java", adminToken);
 
         assertStatus(response, HttpStatus.OK);
 
         JsonNode body = parseJson(response);
         assertThat(body.size()).isEqualTo(1);
         assertThat(body.get(0).get("title").asText()).isEqualTo("Java Dev");
+    }
+
+    @Test
+    @DisplayName("should list vacancies with search filtering by title using partial match")
+    void shouldListVacancies_withSearch_byTitle() throws Exception {
+
+        seedVacancy("Backend Developer", VacancyStatus.OPEN, List.of("Java"));
+        seedVacancy("Frontend Developer", VacancyStatus.OPEN, List.of("React"));
+
+        ResponseEntity<String> response = listVacancies("?search=backend", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(1);
+        assertThat(body.get(0).get("title").asText()).isEqualTo("Backend Developer");
+    }
+
+    @Test
+    @DisplayName("should list vacancies with search filtering by description using partial match")
+    void shouldListVacancies_withSearch_byDescription() throws Exception {
+
+        seedVacancy("DevOps Engineer", VacancyStatus.OPEN, "Experience with Docker and Kubernetes", List.of("Docker"));
+        seedVacancy("QA Analyst", VacancyStatus.OPEN, "Manual and automated testing", List.of("Selenium"));
+
+        ResponseEntity<String> response = listVacancies("?search=kubernetes", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(1);
+        assertThat(body.get(0).get("title").asText()).isEqualTo("DevOps Engineer");
+    }
+
+    @Test
+    @DisplayName("should find vacancy when keyword matches title partially (e.g. %ja% finds Java)")
+    void shouldFindVacancy_withPartialTitleMatch() throws Exception {
+
+        seedVacancy("Java Specialist", VacancyStatus.OPEN, List.of("Spring"));
+        seedVacancy("JavaScript Developer", VacancyStatus.OPEN, List.of("React"));
+
+        ResponseEntity<String> response = listVacancies("?search=ja", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("should combine search and status filters")
+    void shouldCombineSearchAndStatusFilters() throws Exception {
+
+        seedVacancy("Open Java", VacancyStatus.OPEN, List.of("Java"));
+        seedVacancy("Closed Java", VacancyStatus.CLOSED, List.of("Java"));
+
+        ResponseEntity<String> response = listVacancies("?status=OPEN&search=Java", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.size()).isEqualTo(1);
+        assertThat(body.get(0).get("title").asText()).isEqualTo("Open Java");
+    }
+
+    @Test
+    @DisplayName("should return empty array when search keyword matches nothing")
+    void shouldReturnEmptyArray_whenSearchMatchesNothing() throws Exception {
+
+        seedVacancy("Java Dev", VacancyStatus.OPEN, List.of("Java"));
+
+        ResponseEntity<String> response = listVacancies("?search=COBOL", adminToken);
+
+        assertStatus(response, HttpStatus.OK);
+
+        JsonNode body = parseJson(response);
+        assertThat(body.isArray()).isTrue();
+        assertThat(body.size()).isEqualTo(0);
     }
 
     @Test
@@ -352,6 +430,16 @@ class VacancyIntegrationTest {
 
     private Long seedVacancy(String title, VacancyStatus status, List<String> requirements) {
         VacancyRequest request = new VacancyRequest(title, "Description for " + title, requirements, status);
+        ResponseEntity<String> response = createVacancy(request, adminToken);
+        try {
+            return objectMapper.readTree(response.getBody()).get("id").asLong();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to parse vacancy ID", e);
+        }
+    }
+
+    private Long seedVacancy(String title, VacancyStatus status, String description, List<String> requirements) {
+        VacancyRequest request = new VacancyRequest(title, description, requirements, status);
         ResponseEntity<String> response = createVacancy(request, adminToken);
         try {
             return objectMapper.readTree(response.getBody()).get("id").asLong();

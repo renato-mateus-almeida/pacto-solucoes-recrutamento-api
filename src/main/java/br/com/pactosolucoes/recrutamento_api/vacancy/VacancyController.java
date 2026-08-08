@@ -42,8 +42,8 @@ public class VacancyController {
     @GetMapping
     public ResponseEntity<List<VacancyResponse>> list(
             @RequestParam(required = false) VacancyStatus status,
-            @RequestParam(required = false) String requirement) {
-        List<VacancyResponse> vacancies = vacancyService.list(status, requirement);
+            @RequestParam(required = false) String search) {
+        List<VacancyResponse> vacancies = vacancyService.list(status, search);
         return ResponseEntity.ok(vacancies);
     }
 

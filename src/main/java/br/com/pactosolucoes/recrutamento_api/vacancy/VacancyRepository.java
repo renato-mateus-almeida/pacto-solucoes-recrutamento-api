@@ -11,18 +11,22 @@ public interface VacancyRepository extends JpaRepository<VacancyEntity, Long> {
 
     @Query("""
         SELECT DISTINCT v FROM VacancyEntity v
-        JOIN v.requirements r
-        WHERE LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        LEFT JOIN v.requirements r
+        WHERE LOWER(v.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+           OR LOWER(v.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+           OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
     """)
-    List<VacancyEntity> findByRequirementContaining(@Param("keyword") String keyword);
+    List<VacancyEntity> searchByKeyword(@Param("keyword") String keyword);
 
     @Query("""
         SELECT DISTINCT v FROM VacancyEntity v
-        JOIN v.requirements r
+        LEFT JOIN v.requirements r
         WHERE v.status = :status
-          AND LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+          AND (LOWER(v.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+               OR LOWER(v.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+               OR LOWER(r.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
     """)
-    List<VacancyEntity> findByStatusAndRequirementContaining(
+    List<VacancyEntity> searchByStatusAndKeyword(
             @Param("status") VacancyStatus status,
             @Param("keyword") String keyword);
 }
