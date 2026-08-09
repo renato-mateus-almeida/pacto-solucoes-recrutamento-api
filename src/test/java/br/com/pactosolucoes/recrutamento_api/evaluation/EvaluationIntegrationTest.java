@@ -69,53 +69,28 @@ class EvaluationIntegrationTest {
     // -------------------------------------------------------------------------
 
     @Test
-    @DisplayName("should create evaluation with valid score for application IN_REVIEW returning 201")
-    void shouldCreateEvaluation_withValidScore() throws Exception {
+    @DisplayName("should create evaluation for application IN_REVIEW returning 201")
+    void shouldCreateEvaluation() throws Exception {
 
         Long applicationId = seedApplicationInReview();
 
-        EvaluationRequest request = new EvaluationRequest(4, "Boa experiencia com Spring Boot");
+        EvaluationRequest request = new EvaluationRequest("Boa experiencia com Spring Boot");
         ResponseEntity<String> response = postEvaluation(applicationId, request);
 
         assertStatus(response, HttpStatus.CREATED);
 
         JsonNode body = parseJson(response);
         assertThat(body.get("id").asLong()).isPositive();
-        assertThat(body.get("score").asInt()).isEqualTo(4);
         assertThat(body.get("feedback").asText()).isEqualTo("Boa experiencia com Spring Boot");
         assertThat(body.get("evaluator").get("name").asText()).isNotBlank();
         assertThat(body.get("createdAt").asText()).isNotBlank();
     }
 
     @Test
-    @DisplayName("should reject evaluation with score less than 1 returning 400")
-    void shouldRejectEvaluation_withScoreLessThanOne() {
-
-        Long applicationId = seedApplicationInReview();
-
-        EvaluationRequest request = new EvaluationRequest(0, "Invalid score");
-        ResponseEntity<String> response = postEvaluation(applicationId, request);
-
-        assertStatus(response, HttpStatus.BAD_REQUEST);
-    }
-
-    @Test
-    @DisplayName("should reject evaluation with score greater than 5 returning 400")
-    void shouldRejectEvaluation_withScoreGreaterThanFive() {
-
-        Long applicationId = seedApplicationInReview();
-
-        EvaluationRequest request = new EvaluationRequest(6, "Invalid score");
-        ResponseEntity<String> response = postEvaluation(applicationId, request);
-
-        assertStatus(response, HttpStatus.BAD_REQUEST);
-    }
-
-    @Test
     @DisplayName("should reject evaluation for non-existent application returning 404")
     void shouldRejectEvaluation_forNonExistentApplication() {
 
-        EvaluationRequest request = new EvaluationRequest(4, "Feedback");
+        EvaluationRequest request = new EvaluationRequest("Feedback");
         ResponseEntity<String> response = postEvaluation(99999L, request);
 
         assertStatus(response, HttpStatus.NOT_FOUND);
@@ -128,7 +103,7 @@ class EvaluationIntegrationTest {
         Long vacancyId = seedVacancy("Test Vacancy", VacancyStatus.OPEN, List.of("Java"));
         Long applicationId = applyToVacancy(vacancyId);
 
-        EvaluationRequest request = new EvaluationRequest(4, "Feedback");
+        EvaluationRequest request = new EvaluationRequest("Feedback");
         ResponseEntity<String> response = postEvaluation(applicationId, request);
 
         assertStatus(response, HttpStatus.UNPROCESSABLE_CONTENT);
@@ -139,9 +114,9 @@ class EvaluationIntegrationTest {
     void shouldRejectDuplicateEvaluation() {
 
         Long applicationId = seedApplicationInReview();
-        postEvaluation(applicationId, new EvaluationRequest(4, "First"));
+        postEvaluation(applicationId, new EvaluationRequest("First"));
 
-        ResponseEntity<String> response = postEvaluation(applicationId, new EvaluationRequest(5, "Second"));
+        ResponseEntity<String> response = postEvaluation(applicationId, new EvaluationRequest("Second"));
 
         assertStatus(response, HttpStatus.CONFLICT);
     }
@@ -151,7 +126,7 @@ class EvaluationIntegrationTest {
     void shouldRetrieveEvaluation_byApplicationId() throws Exception {
 
         Long applicationId = seedApplicationInReview();
-        postEvaluation(applicationId, new EvaluationRequest(5, "Excellent candidate"));
+        postEvaluation(applicationId, new EvaluationRequest("Excellent candidate"));
 
         ResponseEntity<String> response = getEvaluation(applicationId);
 
@@ -159,7 +134,6 @@ class EvaluationIntegrationTest {
 
         JsonNode body = parseJson(response);
         assertThat(body.get("id").asLong()).isPositive();
-        assertThat(body.get("score").asInt()).isEqualTo(5);
         assertThat(body.get("feedback").asText()).isEqualTo("Excellent candidate");
     }
 
@@ -181,7 +155,7 @@ class EvaluationIntegrationTest {
         Long applicationId = seedApplicationInReview();
         String userToken = loginAsUser();
 
-        EvaluationRequest request = new EvaluationRequest(4, "Feedback");
+        EvaluationRequest request = new EvaluationRequest("Feedback");
         ResponseEntity<String> response = postEvaluationWithToken(applicationId, request, userToken);
 
         assertStatus(response, HttpStatus.FORBIDDEN);

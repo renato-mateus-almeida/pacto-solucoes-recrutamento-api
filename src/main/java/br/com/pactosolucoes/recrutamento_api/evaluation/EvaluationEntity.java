@@ -34,19 +34,15 @@ public class EvaluationEntity {
     @JoinColumn(name = "evaluator_id", nullable = false)
     private UserEntity evaluator;
 
-    @Column(nullable = false)
-    private int score;
-
     @Column(columnDefinition = "TEXT")
     private String feedback;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
-    public EvaluationEntity(ApplicationEntity application, UserEntity evaluator, int score, String feedback) {
+    public EvaluationEntity(ApplicationEntity application, UserEntity evaluator, String feedback) {
         this.application = application;
         this.evaluator = evaluator;
-        this.score = score;
         this.feedback = feedback;
         this.createdAt = LocalDateTime.now();
     }

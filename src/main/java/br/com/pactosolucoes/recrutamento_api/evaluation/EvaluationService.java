@@ -42,7 +42,7 @@ public class EvaluationService {
                 .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
 
         EvaluationEntity evaluation = new EvaluationEntity(
-                application, evaluator, request.score(), request.feedback());
+                application, evaluator, request.feedback());
         evaluationRepository.save(evaluation);
 
         return toResponse(evaluation);
@@ -65,7 +65,6 @@ public class EvaluationService {
     private EvaluationResponse toResponse(EvaluationEntity entity) {
         return new EvaluationResponse(
                 entity.getId(),
-                entity.getScore(),
                 entity.getFeedback(),
                 new EvaluationResponse.EvaluatorSummary(
                         entity.getEvaluator().getId(),

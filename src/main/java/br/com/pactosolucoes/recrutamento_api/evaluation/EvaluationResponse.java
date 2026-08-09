@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 
 public record EvaluationResponse(
         Long id,
-        int score,
         String feedback,
         EvaluatorSummary evaluator,
         LocalDateTime createdAt) {
