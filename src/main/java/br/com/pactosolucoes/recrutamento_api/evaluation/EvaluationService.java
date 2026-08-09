@@ -27,39 +27,54 @@ public class EvaluationService {
 
     @Transactional
     public EvaluationResponse create(Long applicationId, EvaluationRequest request, String evaluatorEmail) {
-        ApplicationEntity application = applicationRepository.findById(applicationId)
-                .orElseThrow(() -> new BusinessException("Application not found", HttpStatus.NOT_FOUND));
-
-        if (application.getStatus() != ApplicationStatus.IN_REVIEW) {
-            throw new BusinessException("Application is not in review", HttpStatus.UNPROCESSABLE_CONTENT);
-        }
-
-        if (evaluationRepository.existsByApplicationId(applicationId)) {
-            throw new BusinessException("Application already evaluated", HttpStatus.CONFLICT);
-        }
-
-        UserEntity evaluator = userRepository.findByEmail(evaluatorEmail)
-                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
-
-        EvaluationEntity evaluation = new EvaluationEntity(
-                application, evaluator, request.feedback());
-        evaluationRepository.save(evaluation);
-
+        ApplicationEntity application = findApplicationInReview(applicationId);
+        validateNoDuplicateEvaluation(applicationId);
+        UserEntity evaluator = findEvaluatorByEmail(evaluatorEmail);
+        EvaluationEntity evaluation = saveEvaluation(application, evaluator, request.feedback());
         return toResponse(evaluation);
     }
 
     @Transactional(readOnly = true)
     public EvaluationResponse getByApplicationId(Long applicationId) {
-        EvaluationEntity evaluation = evaluationRepository.findByApplicationId(applicationId)
-                .orElseThrow(() -> new BusinessException("Evaluation not found", HttpStatus.NOT_FOUND));
-
-        return toResponse(evaluation);
+        return toResponse(findEvaluationByApplicationId(applicationId));
     }
 
     public String getFeedbackByApplicationId(Long applicationId) {
         return evaluationRepository.findByApplicationId(applicationId)
                 .map(EvaluationEntity::getFeedback)
                 .orElse(null);
+    }
+
+    private ApplicationEntity findApplicationInReview(Long id) {
+        ApplicationEntity application = applicationRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("Application not found", HttpStatus.NOT_FOUND));
+
+        if (application.getStatus() != ApplicationStatus.IN_REVIEW) {
+            throw new BusinessException("Application is not in review", HttpStatus.UNPROCESSABLE_CONTENT);
+        }
+
+        return application;
+    }
+
+    private void validateNoDuplicateEvaluation(Long applicationId) {
+        if (evaluationRepository.existsByApplicationId(applicationId)) {
+            throw new BusinessException("Application already evaluated", HttpStatus.CONFLICT);
+        }
+    }
+
+    private UserEntity findEvaluatorByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
+    }
+
+    private EvaluationEntity saveEvaluation(ApplicationEntity application, UserEntity evaluator, String feedback) {
+        EvaluationEntity evaluation = new EvaluationEntity(application, evaluator, feedback);
+        return evaluationRepository.save(evaluation);
+    }
+
+    private EvaluationEntity findEvaluationByApplicationId(Long applicationId) {
+        return evaluationRepository.findByApplicationId(applicationId)
+                .orElseThrow(() -> new BusinessException("Evaluation not found", HttpStatus.NOT_FOUND));
     }
 
     private EvaluationResponse toResponse(EvaluationEntity entity) {

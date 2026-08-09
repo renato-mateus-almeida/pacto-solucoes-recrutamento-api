@@ -5,7 +5,6 @@ import br.com.pactosolucoes.recrutamento_api.user.UserEntity;
 import br.com.pactosolucoes.recrutamento_api.user.UserRepository;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,11 +32,7 @@ public class NotificationController {
 
     @GetMapping
     public List<NotificationResponse> listAll(Authentication auth) {
-        UserEntity user = getCurrentUser(auth);
-        return notificationRepository.findByRecipientIdOrderByCreatedAtDesc(user.getId())
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        return findNotificationsByRecipient(getCurrentUser(auth).getId());
     }
 
     @GetMapping("/stream")
@@ -56,17 +51,10 @@ public class NotificationController {
     @PatchMapping("/{id}/read")
     public NotificationResponse markAsRead(@PathVariable Long id, Authentication auth) {
         UserEntity user = getCurrentUser(auth);
-
-        NotificationEntity notification = notificationRepository.findById(id)
-                .orElseThrow(() -> new BusinessException("Notification not found", HttpStatus.NOT_FOUND));
-
-        if (!notification.getRecipient().getId().equals(user.getId())) {
-            throw new BusinessException("Forbidden", HttpStatus.FORBIDDEN);
-        }
-
+        NotificationEntity notification = findNotificationById(id);
+        validateNotificationOwnership(notification, user.getId());
         notification.markAsRead();
         notificationRepository.save(notification);
-
         return toResponse(notification);
     }
 
@@ -75,6 +63,24 @@ public class NotificationController {
         String email = jwt.getSubject();
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
+    }
+
+    private List<NotificationResponse> findNotificationsByRecipient(Long recipientId) {
+        return notificationRepository.findByRecipientIdOrderByCreatedAtDesc(recipientId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private NotificationEntity findNotificationById(Long id) {
+        return notificationRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("Notification not found", HttpStatus.NOT_FOUND));
+    }
+
+    private void validateNotificationOwnership(NotificationEntity notification, Long userId) {
+        if (!notification.getRecipient().getId().equals(userId)) {
+            throw new BusinessException("Forbidden", HttpStatus.FORBIDDEN);
+        }
     }
 
     private NotificationResponse toResponse(NotificationEntity entity) {

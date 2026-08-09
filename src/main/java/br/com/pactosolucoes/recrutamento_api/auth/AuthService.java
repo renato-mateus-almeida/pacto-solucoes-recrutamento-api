@@ -27,29 +27,44 @@ public class AuthService {
     }
 
     public RegisterResponse register(RegisterRequest request) {
-        if (userRepository.findByEmail(request.email()).isPresent()) {
+        validateEmailNotRegistered(request.email());
+        UserEntity user = saveUser(request);
+        return RegisterResponse.from(user);
+    }
+
+    public TokenResponse login(LoginRequest request) {
+        UserEntity user = findUserByEmailForLogin(request.email());
+        validatePassword(request.password(), user.getPassword());
+        return createTokenResponse(user);
+    }
+
+    private void validateEmailNotRegistered(String email) {
+        if (userRepository.findByEmail(email).isPresent()) {
             throw new BusinessException("Email already registered", HttpStatus.CONFLICT);
         }
+    }
 
+    private UserEntity saveUser(RegisterRequest request) {
         UserEntity user = new UserEntity(
                 request.email(),
                 passwordEncoder.encode(request.password()),
                 request.name(),
                 UserRole.USER);
-
-        userRepository.save(user);
-
-        return RegisterResponse.from(user);
+        return userRepository.save(user);
     }
 
-    public TokenResponse login(LoginRequest request) {
-        UserEntity user = userRepository.findByEmail(request.email())
+    private UserEntity findUserByEmailForLogin(String email) {
+        return userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED));
+    }
 
-        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
+    private void validatePassword(String rawPassword, String encodedPassword) {
+        if (!passwordEncoder.matches(rawPassword, encodedPassword)) {
             throw new BusinessException("Invalid credentials", HttpStatus.UNAUTHORIZED);
         }
+    }
 
+    private TokenResponse createTokenResponse(UserEntity user) {
         return new TokenResponse(generateToken(user), user.getName(), user.getRole().name());
     }
 

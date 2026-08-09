@@ -33,52 +33,57 @@ public class NotificationListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onApplicationCreated(ApplicationCreatedEvent event) {
         ApplicationEntity application = event.application();
-        UserEntity candidate = application.getCandidate();
-        UserEntity admin = application.getVacancy().getCreatedBy();
-
-        String vacancyTitle = application.getVacancy().getTitle();
-        String candidateName = candidate.getName();
-
-        NotificationEntity candidateNotification = new NotificationEntity(
-                candidate,
-                "Voce se candidatou a vaga: " + vacancyTitle
-        );
-
-        NotificationEntity adminNotification = new NotificationEntity(
-                admin,
-                candidateName + " se candidatou a vaga: " + vacancyTitle
-        );
-
-        notificationRepository.save(candidateNotification);
-        notificationRepository.save(adminNotification);
-
-        NotificationResponse candidateResponse = toResponse(candidateNotification);
-        NotificationResponse adminResponse = toResponse(adminNotification);
-
-        sseService.send(candidate.getId(), candidateResponse);
-        sseService.send(admin.getId(), adminResponse);
+        notifyCandidateApplicationCreated(application);
+        notifyAdminApplicationCreated(application);
     }
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onApplicationStatusChanged(ApplicationStatusChangedEvent event) {
         ApplicationEntity application = event.application();
-        UserEntity candidate = application.getCandidate();
-        ApplicationStatus newStatus = application.getStatus();
-
-        String vacancyTitle = application.getVacancy().getTitle();
-        String messageTemplate = STATUS_MESSAGES.get(newStatus);
-
-        if (messageTemplate == null) {
+        String message = buildStatusChangeMessage(application);
+        if (message == null) {
             return;
         }
+        UserEntity candidate = application.getCandidate();
+        NotificationEntity notification = createAndSaveNotification(candidate, message);
+        sendNotification(candidate.getId(), notification);
+    }
 
-        String message = String.format(messageTemplate, vacancyTitle);
+    private void notifyCandidateApplicationCreated(ApplicationEntity application) {
+        UserEntity candidate = application.getCandidate();
+        String vacancyTitle = application.getVacancy().getTitle();
+        NotificationEntity notification = createAndSaveNotification(
+                candidate, "Voce se candidatou a vaga: " + vacancyTitle);
+        sendNotification(candidate.getId(), notification);
+    }
 
-        NotificationEntity notification = new NotificationEntity(candidate, message);
-        notificationRepository.save(notification);
+    private void notifyAdminApplicationCreated(ApplicationEntity application) {
+        UserEntity admin = application.getVacancy().getCreatedBy();
+        String candidateName = application.getCandidate().getName();
+        String vacancyTitle = application.getVacancy().getTitle();
+        NotificationEntity notification = createAndSaveNotification(
+                admin, candidateName + " se candidatou a vaga: " + vacancyTitle);
+        sendNotification(admin.getId(), notification);
+    }
 
-        sseService.send(candidate.getId(), toResponse(notification));
+    private String buildStatusChangeMessage(ApplicationEntity application) {
+        ApplicationStatus newStatus = application.getStatus();
+        String messageTemplate = STATUS_MESSAGES.get(newStatus);
+        if (messageTemplate == null) {
+            return null;
+        }
+        String vacancyTitle = application.getVacancy().getTitle();
+        return String.format(messageTemplate, vacancyTitle);
+    }
+
+    private NotificationEntity createAndSaveNotification(UserEntity recipient, String message) {
+        NotificationEntity notification = new NotificationEntity(recipient, message);
+        return notificationRepository.save(notification);
+    }
+
+    private void sendNotification(Long userId, NotificationEntity notification) {
+        sseService.send(userId, toResponse(notification));
     }
 
     private NotificationResponse toResponse(NotificationEntity entity) {

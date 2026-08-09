@@ -3,7 +3,9 @@ package br.com.pactosolucoes.recrutamento_api.vacancy;
 import br.com.pactosolucoes.recrutamento_api.application.ApplicationResponse;
 import br.com.pactosolucoes.recrutamento_api.application.ApplicationService;
 import jakarta.validation.Valid;
+
 import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;

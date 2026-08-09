@@ -31,100 +31,121 @@ public class VacancyService {
 
     @Transactional
     public VacancyResponse create(VacancyRequest request, String creatorEmail) {
-        UserEntity creator = userRepository.findByEmail(creatorEmail)
-                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
-
-        VacancyEntity vacancy = new VacancyEntity(
-                request.title(), request.description(), request.status(), creator);
-
-        if (request.requirements() != null) {
-            request.requirements().stream()
-                    .map(RequirementEntity::new)
-                    .forEach(vacancy::addRequirement);
-        }
-
-        vacancyRepository.save(vacancy);
+        UserEntity creator = findCreatorByEmail(creatorEmail);
+        VacancyEntity vacancy = saveVacancy(request, creator);
         return toResponse(vacancy);
     }
 
     @Transactional(readOnly = true)
     public List<VacancyResponse> list(VacancyStatus status, String search) {
-        List<VacancyEntity> vacancies;
-
-        if (status != null && search != null) {
-            vacancies = vacancyRepository.searchByStatusAndKeyword(status, search);
-        } else if (status != null) {
-            vacancies = vacancyRepository.findByStatus(status);
-        } else if (search != null) {
-            vacancies = vacancyRepository.searchByKeyword(search);
-        } else {
-            vacancies = vacancyRepository.findAll();
-        }
-
+        List<VacancyEntity> vacancies = findVacanciesByFilters(status, search);
         if (status == null) {
-            vacancies.sort(java.util.Comparator.comparingInt(v -> switch (v.getStatus()) {
-                case OPEN -> 0;
-                case DRAFT -> 1;
-                case CLOSED -> 2;
-            }));
+            sortVacanciesByStatus(vacancies);
         }
-
         return vacancies.stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public VacancyResponse getById(Long id) {
-        VacancyEntity vacancy = vacancyRepository.findById(id)
-                .orElseThrow(() -> new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND));
-        return toResponse(vacancy);
+        return toResponse(findVacancyById(id));
     }
 
     @Transactional
     public VacancyResponse update(Long id, VacancyRequest request) {
-        VacancyEntity vacancy = vacancyRepository.findById(id)
-                .orElseThrow(() -> new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND));
-
-        vacancy.update(request.title(), request.description(), request.status());
-
+        VacancyEntity vacancy = findVacancyById(id);
+        updateVacancy(request, vacancy);
         vacancy.clearRequirements();
-        if (request.requirements() != null) {
-            request.requirements().stream()
-                    .map(RequirementEntity::new)
-                    .forEach(vacancy::addRequirement);
-        }
-
+        addRequirements(vacancy, request.requirements());
         vacancyRepository.save(vacancy);
         return toResponse(vacancy);
     }
 
     @Transactional
     public VacancyResponse updateStatus(Long id, VacancyStatusRequest request) {
-        VacancyEntity vacancy = vacancyRepository.findById(id)
-                .orElseThrow(() -> new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND));
+        VacancyEntity vacancy = findVacancyById(id);
         vacancy.updateStatus(request.status());
         vacancyRepository.save(vacancy);
 
-        if (request.status() == VacancyStatus.CLOSED) {
-            applicationService.rejectPendingAndInReviewByVacancy(id);
-        }
-
+        rejectApplicationsIfClosed(id, request.status());
         return toResponse(vacancy);
     }
 
     @Transactional
     public void delete(Long id) {
+        validateVacancyExists(id);
+        validateNoApplications(id);
+        vacancyRepository.deleteById(id);
+    }
+
+    private UserEntity findCreatorByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
+    }
+
+    private VacancyEntity saveVacancy(VacancyRequest request, UserEntity creator) {
+        VacancyEntity vacancy = new VacancyEntity(
+                request.title(), request.description(), request.status(), creator);
+        addRequirements(vacancy, request.requirements());
+        return vacancyRepository.save(vacancy);
+    }
+
+    private void updateVacancy(VacancyRequest request, VacancyEntity vacancy) {
+        vacancy.update(request.title(), request.description(), request.status());
+    }
+
+    private void addRequirements(VacancyEntity vacancy, List<String> requirements) {
+        if (requirements != null) {
+            requirements.stream()
+                    .map(RequirementEntity::new)
+                    .forEach(vacancy::addRequirement);
+        }
+    }
+
+    private VacancyEntity findVacancyById(Long id) {
+        return vacancyRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND));
+    }
+
+    private List<VacancyEntity> findVacanciesByFilters(VacancyStatus status, String search) {
+        if (status != null && search != null) {
+            return vacancyRepository.searchByStatusAndKeyword(status, search);
+        }
+        if (status != null) {
+            return vacancyRepository.findByStatus(status);
+        }
+        if (search != null) {
+            return vacancyRepository.searchByKeyword(search);
+        }
+        return vacancyRepository.findAll();
+    }
+
+    private void sortVacanciesByStatus(List<VacancyEntity> vacancies) {
+        vacancies.sort(java.util.Comparator.comparingInt(v -> switch (v.getStatus()) {
+            case OPEN -> 0;
+            case DRAFT -> 1;
+            case CLOSED -> 2;
+        }));
+    }
+
+    private void rejectApplicationsIfClosed(Long vacancyId, VacancyStatus newStatus) {
+        if (newStatus == VacancyStatus.CLOSED) {
+            applicationService.rejectPendingAndInReviewByVacancy(vacancyId);
+        }
+    }
+
+    private void validateVacancyExists(Long id) {
         if (!vacancyRepository.existsById(id)) {
             throw new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND);
         }
+    }
 
-        long applicationCount = applicationRepository.countByVacancyId(id);
-        if (applicationCount > 0) {
+    private void validateNoApplications(Long vacancyId) {
+        long count = applicationRepository.countByVacancyId(vacancyId);
+        if (count > 0) {
             throw new BusinessException(
                     "Cannot delete vacancy with existing applications. Close the vacancy instead.",
                     HttpStatus.CONFLICT);
         }
-
-        vacancyRepository.deleteById(id);
     }
 
     private VacancyResponse toResponse(VacancyEntity entity) {

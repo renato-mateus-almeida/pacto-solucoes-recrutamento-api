@@ -15,13 +15,8 @@ public class SseService {
 
     public SseEmitter subscribe(Long userId) {
         SseEmitter emitter = new SseEmitter(5 * 60 * 1000L);
-
         emitters.computeIfAbsent(userId, k -> new CopyOnWriteArrayList<>()).add(emitter);
-
-        emitter.onCompletion(() -> remove(userId, emitter));
-        emitter.onTimeout(() -> remove(userId, emitter));
-        emitter.onError(e -> remove(userId, emitter));
-
+        registerEmitterCallbacks(emitter, userId);
         return emitter;
     }
 
@@ -31,14 +26,22 @@ public class SseService {
             return;
         }
 
-        userEmitters.forEach(emitter -> {
-            try {
-                emitter.send(SseEmitter.event().data(event));
-            } catch (IOException e) {
-                emitter.completeWithError(e);
-                remove(userId, emitter);
-            }
-        });
+        userEmitters.forEach(emitter -> sendToEmitter(emitter, userId, event));
+    }
+
+    private void registerEmitterCallbacks(SseEmitter emitter, Long userId) {
+        emitter.onCompletion(() -> remove(userId, emitter));
+        emitter.onTimeout(() -> remove(userId, emitter));
+        emitter.onError(e -> remove(userId, emitter));
+    }
+
+    private void sendToEmitter(SseEmitter emitter, Long userId, Object event) {
+        try {
+            emitter.send(SseEmitter.event().data(event));
+        } catch (IOException e) {
+            emitter.completeWithError(e);
+            remove(userId, emitter);
+        }
     }
 
     private void remove(Long userId, SseEmitter emitter) {

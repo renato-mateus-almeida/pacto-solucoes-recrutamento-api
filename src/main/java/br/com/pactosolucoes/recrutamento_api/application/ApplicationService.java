@@ -34,76 +34,115 @@ public class ApplicationService {
 
     @Transactional
     public ApplicationResponse apply(Long vacancyId, String candidateEmail) {
-        UserEntity candidate = userRepository.findByEmail(candidateEmail)
-                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
+        UserEntity candidate = findCandidateByEmail(candidateEmail);
+        validateCandidateIsNotAdmin(candidate);
 
-        if (candidate.getRole() == UserRole.ADMIN) {
-            throw new BusinessException("ADMIN cannot apply to vacancies", HttpStatus.FORBIDDEN);
-        }
+        VacancyEntity vacancy = findVacancyById(vacancyId);
+        validateVacancyIsOpen(vacancy);
+        validateNoDuplicateApplication(candidate.getId(), vacancyId);
 
-        VacancyEntity vacancy = vacancyRepository.findById(vacancyId)
-                .orElseThrow(() -> new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND));
-
-        if (vacancy.getStatus() != VacancyStatus.OPEN) {
-            throw new BusinessException("Vacancy is not open", HttpStatus.UNPROCESSABLE_CONTENT);
-        }
-
-        if (applicationRepository.existsByCandidateIdAndVacancyId(candidate.getId(), vacancyId)) {
-            throw new BusinessException("Already applied to this vacancy", HttpStatus.CONFLICT);
-        }
-
-        ApplicationEntity application = new ApplicationEntity(candidate, vacancy, ApplicationStatus.PENDING);
-        applicationRepository.save(application);
-
-        eventPublisher.publishEvent(new ApplicationCreatedEvent(application));
-
+        ApplicationEntity application = saveNewApplication(candidate, vacancy);
+        publishApplicationCreatedEvent(application);
         return toResponse(application);
     }
 
     @Transactional(readOnly = true)
     public java.util.List<ApplicationResponse> listMyApplications(String candidateEmail) {
-        UserEntity candidate = userRepository.findByEmail(candidateEmail)
-                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
-
-        return applicationRepository.findByCandidateIdOrderByAppliedAtDesc(candidate.getId())
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        UserEntity candidate = findCandidateByEmail(candidateEmail);
+        return findApplicationsByCandidate(candidate.getId());
     }
 
     @Transactional
     public ApplicationResponse updateStatus(Long applicationId, ApplicationStatus newStatus) {
-        ApplicationEntity application = applicationRepository.findById(applicationId)
-                .orElseThrow(() -> new BusinessException("Application not found", HttpStatus.NOT_FOUND));
-
+        ApplicationEntity application = findApplicationById(applicationId);
         validateTransition(application.getStatus(), newStatus);
-
         application.updateStatus(newStatus);
         applicationRepository.save(application);
-
-        eventPublisher.publishEvent(new ApplicationStatusChangedEvent(application));
-
+        publishStatusChangedEvent(application);
         return toResponse(application);
     }
 
     @Transactional
     public void rejectPendingAndInReviewByVacancy(Long vacancyId) {
-        List<ApplicationStatus> statusesToReject = List.of(ApplicationStatus.PENDING, ApplicationStatus.IN_REVIEW);
-        List<ApplicationEntity> applications = applicationRepository
-                .findByVacancyIdAndStatusIn(vacancyId, statusesToReject);
-
-        applications.forEach(app -> app.updateStatus(ApplicationStatus.REJECTED));
-        applicationRepository.saveAll(applications);
-
-        applications.forEach(app -> eventPublisher.publishEvent(new ApplicationStatusChangedEvent(app)));
+        List<ApplicationEntity> applications = findPendingAndInReviewApplications(vacancyId);
+        rejectApplications(applications);
+        publishStatusChangedEvents(applications);
     }
 
     @Transactional(readOnly = true)
     public List<ApplicationResponse> listByVacancy(Long vacancyId) {
-        if (!vacancyRepository.existsById(vacancyId)) {
-            throw new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND);
-        }
+        findVacancyById(vacancyId);
+        return findApplicationsByVacancy(vacancyId);
+    }
 
+    private UserEntity findCandidateByEmail(String email) {
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
+    }
+
+    private void validateCandidateIsNotAdmin(UserEntity candidate) {
+        if (candidate.getRole() == UserRole.ADMIN) {
+            throw new BusinessException("ADMIN cannot apply to vacancies", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private VacancyEntity findVacancyById(Long id) {
+        return vacancyRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("Vacancy not found", HttpStatus.NOT_FOUND));
+    }
+
+    private void validateVacancyIsOpen(VacancyEntity vacancy) {
+        if (vacancy.getStatus() != VacancyStatus.OPEN) {
+            throw new BusinessException("Vacancy is not open", HttpStatus.UNPROCESSABLE_CONTENT);
+        }
+    }
+
+    private void validateNoDuplicateApplication(Long candidateId, Long vacancyId) {
+        if (applicationRepository.existsByCandidateIdAndVacancyId(candidateId, vacancyId)) {
+            throw new BusinessException("Already applied to this vacancy", HttpStatus.CONFLICT);
+        }
+    }
+
+    private ApplicationEntity saveNewApplication(UserEntity candidate, VacancyEntity vacancy) {
+        ApplicationEntity application = new ApplicationEntity(candidate, vacancy, ApplicationStatus.PENDING);
+        return applicationRepository.save(application);
+    }
+
+    private void publishApplicationCreatedEvent(ApplicationEntity application) {
+        eventPublisher.publishEvent(new ApplicationCreatedEvent(application));
+    }
+
+    private ApplicationEntity findApplicationById(Long id) {
+        return applicationRepository.findById(id)
+                .orElseThrow(() -> new BusinessException("Application not found", HttpStatus.NOT_FOUND));
+    }
+
+    private void publishStatusChangedEvent(ApplicationEntity application) {
+        eventPublisher.publishEvent(new ApplicationStatusChangedEvent(application));
+    }
+
+    private void publishStatusChangedEvents(List<ApplicationEntity> applications) {
+        applications.forEach(this::publishStatusChangedEvent);
+    }
+
+    private List<ApplicationEntity> findPendingAndInReviewApplications(Long vacancyId) {
+        List<ApplicationStatus> statuses = List.of(ApplicationStatus.PENDING, ApplicationStatus.IN_REVIEW);
+        return applicationRepository.findByVacancyIdAndStatusIn(vacancyId, statuses);
+    }
+
+    private void rejectApplications(List<ApplicationEntity> applications) {
+        applications.forEach(app -> app.updateStatus(ApplicationStatus.REJECTED));
+        applicationRepository.saveAll(applications);
+    }
+
+    private List<ApplicationResponse> findApplicationsByCandidate(Long candidateId) {
+        return applicationRepository.findByCandidateIdOrderByAppliedAtDesc(candidateId)
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    private List<ApplicationResponse> findApplicationsByVacancy(Long vacancyId) {
         return applicationRepository.findByVacancyIdOrderByAppliedAtDesc(vacancyId)
                 .stream()
                 .map(this::toResponse)

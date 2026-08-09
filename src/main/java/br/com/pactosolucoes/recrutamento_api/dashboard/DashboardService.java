@@ -32,25 +32,41 @@ public class DashboardService {
 
     @Transactional(readOnly = true)
     public DashboardResponse getDashboard(String candidateEmail) {
-        UserEntity candidate = userRepository.findByEmail(candidateEmail)
+        UserEntity candidate = findCandidateByEmail(candidateEmail);
+        List<ApplicationEntity> applications = findApplicationsByCandidate(candidate.getId());
+        Map<ApplicationStatus, Long> countsByStatus = countByStatus(applications);
+        List<DashboardResponse.ApplicationItem> items = buildItems(applications);
+        return buildResponse(applications.size(), countsByStatus, items);
+    }
+
+    private UserEntity findCandidateByEmail(String email) {
+        return userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException("User not found", HttpStatus.NOT_FOUND));
+    }
 
-        List<ApplicationEntity> applications = applicationRepository
-                .findByCandidateIdOrderByAppliedAtDesc(candidate.getId());
+    private List<ApplicationEntity> findApplicationsByCandidate(Long candidateId) {
+        return applicationRepository.findByCandidateIdOrderByAppliedAtDesc(candidateId);
+    }
 
-        Map<ApplicationStatus, Long> countsByStatus = applications.stream()
+    private Map<ApplicationStatus, Long> countByStatus(List<ApplicationEntity> applications) {
+        return applications.stream()
                 .collect(Collectors.groupingBy(ApplicationEntity::getStatus, Collectors.counting()));
+    }
 
-        List<DashboardResponse.ApplicationItem> items = applications.stream()
+    private List<DashboardResponse.ApplicationItem> buildItems(List<ApplicationEntity> applications) {
+        return applications.stream()
                 .map(this::toItem)
                 .toList();
+    }
 
+    private DashboardResponse buildResponse(long total, Map<ApplicationStatus, Long> counts,
+                                            List<DashboardResponse.ApplicationItem> items) {
         return new DashboardResponse(
-                applications.size(),
-                countsByStatus.getOrDefault(ApplicationStatus.PENDING, 0L),
-                countsByStatus.getOrDefault(ApplicationStatus.IN_REVIEW, 0L),
-                countsByStatus.getOrDefault(ApplicationStatus.APPROVED, 0L),
-                countsByStatus.getOrDefault(ApplicationStatus.REJECTED, 0L),
+                total,
+                counts.getOrDefault(ApplicationStatus.PENDING, 0L),
+                counts.getOrDefault(ApplicationStatus.IN_REVIEW, 0L),
+                counts.getOrDefault(ApplicationStatus.APPROVED, 0L),
+                counts.getOrDefault(ApplicationStatus.REJECTED, 0L),
                 items
         );
     }
