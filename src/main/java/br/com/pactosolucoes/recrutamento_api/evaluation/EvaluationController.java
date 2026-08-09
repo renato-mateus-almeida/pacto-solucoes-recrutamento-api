@@ -34,8 +34,8 @@ public class EvaluationController {
 
     @GetMapping("/{idApplication}/evaluation")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<EvaluationResponse> getByApplicationId(@PathVariable Long id) {
-        EvaluationResponse response = evaluationService.getByApplicationId(id);
+    public ResponseEntity<EvaluationResponse> getByApplicationId(@PathVariable Long idApplication) {
+        EvaluationResponse response = evaluationService.getByApplicationId(idApplication);
         return ResponseEntity.ok(response);
     }
 }
