@@ -5,6 +5,7 @@ import br.com.pactosolucoes.recrutamento_api.auth.LoginRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.RegisterRequest;
 import br.com.pactosolucoes.recrutamento_api.auth.TokenResponse;
 import br.com.pactosolucoes.recrutamento_api.evaluation.EvaluationRepository;
+import br.com.pactosolucoes.recrutamento_api.notification.NotificationRepository;
 import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyRepository;
 import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyRequest;
 import br.com.pactosolucoes.recrutamento_api.vacancy.VacancyStatus;
@@ -24,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 import tools.jackson.databind.JsonNode;
@@ -50,6 +52,9 @@ class ApplicationIntegrationTest {
     @Autowired
     private EvaluationRepository evaluationRepository;
 
+    @Autowired
+    private NotificationRepository notificationRepository;
+
     private RestTemplate restTemplate;
     private ObjectMapper objectMapper;
     private String adminToken;
@@ -60,6 +65,7 @@ class ApplicationIntegrationTest {
         objectMapper = new ObjectMapper();
 
         evaluationRepository.deleteAll();
+        notificationRepository.deleteAll();
         applicationRepository.deleteAll();
         vacancyRepository.deleteAll();
 
@@ -355,6 +361,80 @@ class ApplicationIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
+    // Block D — Status change notifications
+    // -------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("should notify candidate when status changes from PENDING to IN_REVIEW")
+    void shouldNotifyCandidate_whenStatusChangesToInReview() throws Exception {
+        String userToken = loginAsUser();
+        Long applicationId = createApplicationAsUser(userToken);
+
+        updateApplicationStatus(applicationId, ApplicationStatus.IN_REVIEW);
+
+        waitForAsync();
+        assertThat(notificationRepository.count()).isGreaterThanOrEqualTo(1);
+
+        String message = notificationRepository.findAll().stream()
+                .map(n -> n.getMessage())
+                .filter(m -> m.contains("entrou em revisao"))
+                .findFirst()
+                .orElse(null);
+        assertThat(message).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should notify candidate when status changes from IN_REVIEW to APPROVED")
+    void shouldNotifyCandidate_whenStatusChangesToApproved() throws Exception {
+        String userToken = loginAsUser();
+        Long applicationId = createApplicationAsUser(userToken);
+
+        updateApplicationStatus(applicationId, ApplicationStatus.IN_REVIEW);
+        updateApplicationStatus(applicationId, ApplicationStatus.APPROVED);
+
+        waitForAsync();
+        String message = notificationRepository.findAll().stream()
+                .map(n -> n.getMessage())
+                .filter(m -> m.contains("foi aprovada"))
+                .findFirst()
+                .orElse(null);
+        assertThat(message).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should notify candidate when status changes from IN_REVIEW to REJECTED")
+    void shouldNotifyCandidate_whenStatusChangesToRejected() throws Exception {
+        String userToken = loginAsUser();
+        Long applicationId = createApplicationAsUser(userToken);
+
+        updateApplicationStatus(applicationId, ApplicationStatus.IN_REVIEW);
+        updateApplicationStatus(applicationId, ApplicationStatus.REJECTED);
+
+        waitForAsync();
+        String message = notificationRepository.findAll().stream()
+                .map(n -> n.getMessage())
+                .filter(m -> m.contains("foi reprovada"))
+                .findFirst()
+                .orElse(null);
+        assertThat(message).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should not notify admin when candidate status changes")
+    @Transactional
+    void shouldNotNotifyAdmin_whenStatusChanges() {
+        Long applicationId = createApplication();
+
+        updateApplicationStatus(applicationId, ApplicationStatus.IN_REVIEW);
+
+        waitForAsync();
+        boolean hasAdminNotification = notificationRepository.findAll().stream()
+                .anyMatch(n -> n.getMessage().contains("entrou em revisao")
+                        && n.getRecipient().getEmail().equals("admin@pactosolucoes.com"));
+        assertThat(hasAdminNotification).isFalse();
+    }
+
+    // -------------------------------------------------------------------------
     // Domain helpers
     // -------------------------------------------------------------------------
 
@@ -403,6 +483,24 @@ class ApplicationIntegrationTest {
             return objectMapper.readTree(response.getBody()).get("id").asLong();
         } catch (Exception e) {
             throw new RuntimeException("Failed to parse application ID", e);
+        }
+    }
+
+    private Long createApplicationAsUser(String userToken) {
+        Long vacancyId = createVacancy("Test Vacancy", VacancyStatus.OPEN);
+        ResponseEntity<String> response = applyToVacancy(new ApplicationRequest(vacancyId), userToken);
+        try {
+            return objectMapper.readTree(response.getBody()).get("id").asLong();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to parse application ID", e);
+        }
+    }
+
+    private void waitForAsync() {
+        try {
+            Thread.sleep(2000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

@@ -81,6 +81,8 @@ public class ApplicationService {
         application.updateStatus(newStatus);
         applicationRepository.save(application);
 
+        eventPublisher.publishEvent(new ApplicationStatusChangedEvent(application));
+
         return toResponse(application);
     }
 
@@ -92,6 +94,8 @@ public class ApplicationService {
 
         applications.forEach(app -> app.updateStatus(ApplicationStatus.REJECTED));
         applicationRepository.saveAll(applications);
+
+        applications.forEach(app -> eventPublisher.publishEvent(new ApplicationStatusChangedEvent(app)));
     }
 
     @Transactional(readOnly = true)
